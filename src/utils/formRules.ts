@@ -4,7 +4,7 @@ import { normalizeUrl } from "./url";
 
 export const USER_REGEX = /^[A-Za-z0-9-_]{2,32}$/;
 export const PWD_REGEX =
-	/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%.,/\\\*\+\-\(\)\[\]\{\}])[A-Za-z0-9!@#$%.,/\\\*\+\-\(\)\[\]\{\}]{8,128}$/;
+	/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%.,/\\\*\+\-\(\)\[\]\{\}])[A-Za-z0-9!@#$%.,/\\\*\+\-\(\)\[\]\{\}]{8,72}$/;
 export const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 export const emailRules = {
@@ -66,7 +66,7 @@ export const passwordRules = ({ strong }: { strong: boolean }) => ({
 		? {
 				pattern: {
 					value: PWD_REGEX,
-					message: "Пароль: 8-128 символов, буквы, цифры и !@#$%",
+					message: "Пароль: 8-72 символа, строчные и заглавные буквы, цифры и !@#$%",
 				},
 			}
 		: {}),
