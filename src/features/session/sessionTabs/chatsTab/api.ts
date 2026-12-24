@@ -76,7 +76,11 @@ export type SendMessageBody = {
 export async function uploadFile(
 	chatID: string,
 	file: File,
-	opts: { signal: AbortSignal; onProgress: (progress: number) => void },
+	opts: {
+		signal: AbortSignal;
+		onProgress: (progress: number) => void;
+		image?: { width: number; height: number };
+	},
 ): Promise<MessageAttachment> {
 	const { data } = await sessionApi.post<MessageAttachment>(
 		`/chats/${chatID}/files`,
@@ -86,6 +90,7 @@ export async function uploadFile(
 				"Content-Type": "application/octet-stream",
 				"X-File-Name": encodeURIComponent(file.name),
 			},
+			params: { width: opts.image?.width, height: opts.image?.height },
 			signal: opts.signal,
 			onUploadProgress: (e) => opts.onProgress(e.progress ?? 0),
 		},
@@ -98,13 +103,24 @@ export async function discardFile(chatID: string, fileID: string) {
 	await sessionApi.delete(`/chats/${chatID}/files/${fileID}`);
 }
 
+/** Where the browser gets the file from; download makes it save the file. */
+export const fileUrl = (chatID: string, fileID: string, download?: boolean) =>
+	sessionApi.getUri({
+		url: `/chats/${chatID}/files/${fileID}`,
+		params: { download: download ? 1 : undefined },
+	});
+
+/** Checks that the file can be had, refreshing an expired session on the way.
+ * Plain links and images can neither do that nor report an error. */
+export async function probeFile(chatID: string, fileID: string) {
+	await sessionApi.head(`/chats/${chatID}/files/${fileID}`);
+}
+
 /** Has the browser save the file. */
 export async function downloadFile(chatID: string, fileID: string) {
-	const url = `/chats/${chatID}/files/${fileID}`;
-	// A plain link can neither refresh an expired session nor report an error.
-	await sessionApi.head(url);
+	await probeFile(chatID, fileID);
 	const link = document.createElement("a");
-	link.href = sessionApi.getUri({ url, params: { download: 1 } });
+	link.href = fileUrl(chatID, fileID, true);
 	link.download = "";
 	link.click();
 }

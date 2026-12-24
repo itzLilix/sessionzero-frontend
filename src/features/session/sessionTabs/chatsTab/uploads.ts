@@ -12,9 +12,41 @@ export type Upload = {
 	/** From 0 to 1. */
 	progress: number;
 	error?: string;
+	/** A link to the picked file, if it is an image. */
+	preview?: string;
 	/** Set once the file is on the server. */
 	attachment?: MessageAttachment;
 };
+
+export type ImageAttachment = MessageAttachment & {
+	width: number;
+	height: number;
+};
+
+/** Images whose size is unknown could not be read by the sender's browser. */
+export const isImage = (file: MessageAttachment): file is ImageAttachment =>
+	file.mimeType.startsWith("image/") && !!file.width && !!file.height;
+
+/** Links to the images sent from this page, by attachment id. They point to the
+ * picked files, take no memory to speak of, and so are kept for good. */
+export const localPreviews = new Map<string, string>();
+
+/** Opens the file as an image; nothing if it isn't one the browser can show. */
+async function readImage(file: File) {
+	const name = file.name.toLowerCase();
+	if (!LIMITS.upload.extensions.some((ext) => name.endsWith(ext))) return;
+	const url = URL.createObjectURL(file);
+	const image = new Image();
+	image.src = url;
+	try {
+		await image.decode();
+		return { url, width: image.naturalWidth, height: image.naturalHeight };
+	} catch {
+		URL.revokeObjectURL(url);
+	}
+}
+
+type LiveUpload = { abort: AbortController; id?: string; preview?: string };
 
 const { count: MAX_COUNT, megabytes: MAX_MEGABYTES } = LIMITS.attachments;
 
@@ -41,29 +73,31 @@ function fileProblem(file: File) {
 		return fieldText("file", "too_large", { max: MAX_MEGABYTES });
 }
 
+function discard(chatID: string, { abort, id, preview }: LiveUpload) {
+	abort.abort();
+	if (preview) URL.revokeObjectURL(preview);
+	if (id) discardFile(chatID, id).catch(() => {});
+}
+
 /** The files picked for the next message. They upload right away, and those not
  * sent by the time the composer is gone are deleted from the server. */
 export function useUploads(chatID: string) {
 	const [uploads, setUploads] = useState<Upload[]>([]);
 	const [rejected, setRejected] = useState<string[]>([]);
 	const live = useRef(
-		new Map<string, { abort: AbortController; id?: string }>(),
+		new Map<string, LiveUpload>(),
 	);
 
 	const drop = (key: string) => {
 		const entry = live.current.get(key);
 		live.current.delete(key);
-		entry?.abort.abort();
-		if (entry?.id) discardFile(chatID, entry.id).catch(() => {});
+		if (entry) discard(chatID, entry);
 	};
 
 	useEffect(() => {
 		const entries = live.current;
 		return () => {
-			for (const { abort, id } of entries.values()) {
-				abort.abort();
-				if (id) discardFile(chatID, id).catch(() => {});
-			}
+			for (const entry of entries.values()) discard(chatID, entry);
 			entries.clear();
 		};
 	}, [chatID]);
@@ -74,16 +108,24 @@ export function useUploads(chatID: string) {
 		);
 
 	const start = async (key: string, file: File) => {
-		const abort = new AbortController();
-		live.current.set(key, { abort });
+		const entry: LiveUpload = { abort: new AbortController() };
+		live.current.set(key, entry);
 		try {
+			const image = await readImage(file);
+			if (image) {
+				entry.preview = image.url;
+				if (entry.abort.signal.aborted) return discard(chatID, entry);
+				patch(key, { preview: image.url });
+			}
 			const attachment = await inTurn(() =>
 				uploadFile(chatID, file, {
-					signal: abort.signal,
+					signal: entry.abort.signal,
+					image,
 					onProgress: (progress) => patch(key, { progress }),
 				}),
 			);
-			live.current.set(key, { abort, id: attachment.id });
+			entry.id = attachment.id;
+			if (entry.abort.signal.aborted) return discard(chatID, entry);
 			patch(key, { attachment, progress: 1 });
 		} catch (e) {
 			if (!isCancel(e)) patch(key, { error: errorText(e) });
@@ -116,12 +158,15 @@ export function useUploads(chatID: string) {
 	};
 
 	const retry = (upload: Upload) => {
-		patch(upload.key, { error: undefined, progress: 0 });
+		drop(upload.key);
+		patch(upload.key, { error: undefined, progress: 0, preview: undefined });
 		start(upload.key, upload.file);
 	};
 
 	/** Hands the uploaded files over to a message. */
 	const take = () => {
+		for (const { id, preview } of live.current.values())
+			if (id && preview) localPreviews.set(id, preview);
 		live.current.clear();
 		setUploads([]);
 		setRejected([]);
