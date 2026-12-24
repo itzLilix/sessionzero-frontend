@@ -7,7 +7,13 @@ import Dropdown from "../../../components/ui/Dropdown";
 import Icon from "../../../components/ui/Icon";
 import SessionFormFields from "../create/SessionFormFields";
 import CampaignTieField from "../create/CampaignTieField";
-import { type SessionFormValues } from "../create/sessionForm";
+import {
+	publishErrors,
+	sessionFormField,
+	type SessionFormValues,
+} from "../create/sessionForm";
+import { applyFieldErrors, errorText } from "../../../api/mapError";
+import i18n from "../../../i18n";
 import {
 	useCampaignsQuery,
 	useCreateCampaignMutation,
@@ -79,6 +85,7 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 		watch,
 		reset,
 		formState,
+		setError: setFieldError,
 	} = useForm<SessionFormValues>({
 		mode: "onTouched",
 		defaultValues,
@@ -155,14 +162,22 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 	const onSave = (v: SessionFormValues) => {
 		setError(null);
 		if (newCampaignMenu && campaignDraftDirty) {
-			setError(
-				"Завершите создание нового кампейна или очистите его поля перед сохранением.",
-			);
+			setError(i18n.t("client.unfinished_campaign"));
 			return;
 		}
 
 		const patch = buildPatch(v);
 		const statusChange = statusDirty ? status : undefined;
+		if (statusChange === "published") {
+			const errors = publishErrors(v);
+			errors.forEach(({ field, message }, i) =>
+				setFieldError(field, { message }, { shouldFocus: i === 0 }),
+			);
+			if (errors.length > 0) {
+				setError(errors.map((e) => e.message).join(". "));
+				return;
+			}
+		}
 		const from = tied?.campaignId ?? null;
 		const to = v.campaignId ?? null;
 		const campaignChange = from !== to ? { from, to } : undefined;
@@ -184,10 +199,10 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 				campaignChange,
 			},
 			{
-				onError: () =>
-					setError(
-						"Не удалось сохранить изменения. Попробуйте ещё раз.",
-					),
+				onError: (error) => {
+					applyFieldErrors(error, setFieldError, sessionFormField);
+					setError(errorText(error));
+				},
 				onSuccess: () => reset(v),
 			},
 		);
@@ -199,8 +214,7 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 			{ sessionId: session.id, gmUsername },
 			{
 				onSuccess: () => navigate("/sessions"),
-				onError: () =>
-					setError("Не удалось удалить сессию. Попробуйте ещё раз."),
+				onError: (error) => setError(errorText(error)),
 			},
 		);
 	};

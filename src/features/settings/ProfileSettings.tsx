@@ -22,12 +22,19 @@ import {
 	displayNameRules,
 	bioRules,
 	socialUrlRules,
+	LIMITS,
 } from "../../utils/formRules";
-import { useUpdateProfileMutation, type UpdateProfileInput } from "./queries";
+import {
+	SaveProfileError,
+	useUpdateProfileMutation,
+	type UpdateProfileInput,
+} from "./queries";
 import { detectPlatform } from "../socials/platforms";
 import genericIcon from "../../assets/socials/generic.png";
 import useAuth from "../auth/useAuth";
-import { mapError } from "../../api/mapError";
+import { applyFieldErrors, errorText } from "../../api/mapError";
+import { fieldText } from "../../i18n/errorText";
+import i18n from "../../i18n";
 
 type FormInput = UpdateProfileInput & {
 	avatar: File | null;
@@ -57,6 +64,9 @@ export default function ProfileSettings() {
 		clearErrors,
 	} = useForm<FormInput>({
 		mode: "onTouched",
+		// The user is refetched after a save that failed in part: keep what
+		// was typed and not saved.
+		resetOptions: { keepDirtyValues: true, keepErrors: true },
 		values: {
 			displayName: user?.displayName ?? "",
 			username: user?.username ?? "",
@@ -78,10 +88,10 @@ export default function ProfileSettings() {
 	});
 
 	const validateLinks = () => {
-		if (fields.length > 10) {
+		if (fields.length > LIMITS.links.max) {
 			setError("links", {
 				type: "manual",
-				message: "Не более 10 ссылок",
+				message: fieldText("links", "too_many", { max: LIMITS.links.max }),
 			});
 			return false;
 		}
@@ -111,9 +121,33 @@ export default function ProfileSettings() {
 
 		updateProfile.mutate(
 			{ patch, avatar: avatarIntent, banner: bannerIntent },
-			{ onSuccess: () => reset() },
+			{ onSuccess: () => reset(), onError: showOnFields },
 		);
 	};
+
+	const showOnFields = (error: Error) => {
+		if (!(error instanceof SaveProfileError)) return;
+		const failed = error.failures.find((f) => f.part === "profile");
+		if (!failed) return;
+		applyFieldErrors(failed.error, setError, (field) => {
+			const link = /^links\.(\d+)\.url$/.exec(field);
+			if (link) return `links.${Number(link[1])}.url`;
+			return TEXT_KEYS.find((k) => k === field);
+		});
+	};
+
+	const saveError = updateProfile.error;
+	const saveErrors =
+		saveError instanceof SaveProfileError
+			? saveError.failures.map(({ part, error }) =>
+					i18n.t("client.part_failed", {
+						part: i18n.t(`client.parts.${part}`),
+						reason: errorText(error),
+					}),
+				)
+			: saveError
+				? [errorText(saveError)]
+				: [];
 
 	return (
 		<form
@@ -212,17 +246,22 @@ export default function ProfileSettings() {
 					/>
 				</div>
 			</LabeledInput>
-			{updateProfile.isError && (
-				<p className="text-sm text-(--error) text-center">
-					Не удалось сохранить изменения:{" "}
-					{mapError(updateProfile.error).message}
+			{saveErrors.map((message) => (
+				<p key={message} className="text-sm text-(--error) text-center">
+					{message}
 				</p>
-			)}
+			))}
 			<nav className="flex gap-3 sticky bottom-0 justify-end bg-(--bg-card) pt-4 pb-6 transform translate-y-6 border-t border-(--border)">
 				<Button
 					type="reset"
 					variant="secondary"
-					onClick={() => reset()}
+					onClick={() => {
+						reset(undefined, {
+							keepDirtyValues: false,
+							keepErrors: false,
+						});
+						updateProfile.reset();
+					}}
 					disabled={updateProfile.isPending || !isDirty}
 				>
 					Сбросить

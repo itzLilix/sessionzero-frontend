@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
+import { errorText } from "../../api/mapError";
 import Input from "./inputs/Input";
 import useAnchoredPosition from "../../hooks/useAnchoredPosition";
 import useClickOutside from "../../hooks/useClickOutside";
@@ -151,7 +152,7 @@ export default function SystemSearch(props: SystemSearchProps) {
 
 			{createMutation.isError && (
 				<p className="mt-1 text-xs text-(--error)">
-					Система с таким названием уже существует
+					{errorText(createMutation.error)}
 				</p>
 			)}
 

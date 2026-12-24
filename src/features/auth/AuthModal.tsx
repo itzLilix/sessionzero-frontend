@@ -6,13 +6,14 @@ import Button from "../../components/ui/Button";
 import { LabeledInput } from "../../components/ui/inputs/InputLabel";
 import Field from "../../components/ui/inputs/Field";
 import ErrorMessage from "../../components/ui/inputs/ErrorMessage";
-import { mapError } from "../../api/mapError";
+import { applyFieldErrors, errorText } from "../../api/mapError";
+import PasswordChecklist from "./PasswordChecklist";
 import { useLoginMutation, useSignupMutation } from "./queries";
 import { useAuthModal } from "./authModalStore";
 import {
 	emailRules,
 	usernameRules,
-	displayNameRules,
+	optionalDisplayNameRules,
 	passwordRules,
 } from "../../utils/formRules";
 import Logo from "../../components/ui/Logo";
@@ -24,6 +25,8 @@ type FormInput = {
 	displayName: string;
 	password: string;
 };
+
+const SIGNUP_FIELDS = ["email", "username", "displayName", "password"] as const;
 
 export default function AuthModal() {
 	const isOpen = useAuthModal((s) => s.isOpen);
@@ -62,9 +65,11 @@ export default function AuthModal() {
 				await signup.mutateAsync(data);
 			}
 			close();
-		} catch (err) {
-			const error = mapError(err);
-			setError("root", { message: error.message });
+		} catch (error) {
+			const placed = applyFieldErrors(error, setError, (field) =>
+				isLogin ? undefined : SIGNUP_FIELDS.find((f) => f === field),
+			);
+			if (!placed) setError("root", { message: errorText(error) });
 		}
 	};
 
@@ -78,10 +83,10 @@ export default function AuthModal() {
 	return (
 		<>
 			<div
-				className="fixed inset-0 bg-black/20 z-40"
+				className="fixed inset-0 bg-black/20 z-105"
 				onClick={handleClose}
 			></div>
-			<div className="fixed h-180 w-150 m-auto inset-0 bg-(--bg-base-tp) backdrop-blur-lg flex items-stretch justify-start flex-col rounded-2xl border border-(--border) p-12 gap-6 z-50 animate-fade-in">
+			<div className="fixed h-fit min-h-180 max-h-dvh overflow-y-auto w-150 m-auto inset-0 bg-(--bg-base-tp) backdrop-blur-lg flex items-stretch justify-start flex-col rounded-2xl border border-(--border) p-12 gap-6 z-110 animate-fade-in">
 				<div className="text-3xl font-display text-(--text-primary) select-none mx-auto mt-6">
 					<Logo />
 				</div>
@@ -150,7 +155,7 @@ export default function AuthModal() {
 						<Field
 							name="displayName"
 							control={control}
-							rules={displayNameRules}
+							rules={optionalDisplayNameRules}
 							label="Отображаемое имя (необязательно)"
 						>
 							{(field) => (
@@ -180,6 +185,7 @@ export default function AuthModal() {
 								/>
 							)}
 						</Field>
+						{!isLogin && <PasswordChecklist value={watch("password")} />}
 						{isLogin && (
 							<Link
 								to="/auth/reset-password"

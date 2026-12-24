@@ -4,6 +4,7 @@ import AuthModal from "../../features/auth/AuthModal";
 import ListLoading from "../ui/ListLoading";
 import useAuth from "../../features/auth/useAuth";
 import ErrorBoundary from "../ErrorBoundary";
+import Toaster from "../ui/toast/Toaster";
 
 export default function RootLayout() {
 	// Pages mount only after auth is resolved, so their initial queries
@@ -16,6 +17,7 @@ export default function RootLayout() {
 		<div className="min-h-dvh relative">
 			<AppHeader />
 			<AuthModal />
+			<Toaster />
 			<div className="pt-(--header-h)">
 				{isLoading ? (
 					<ListLoading />

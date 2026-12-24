@@ -24,22 +24,44 @@ export type SaveProfileInput = {
 	banner: File | null | "unchanged";
 };
 
+export type SavePart = "profile" | "avatar" | "banner";
+
+/** The parts are saved independently, so some may fail while others succeed. */
+export class SaveProfileError extends Error {
+	failures: { part: SavePart; error: unknown }[];
+
+	constructor(failures: SaveProfileError["failures"]) {
+		super("saving the profile failed");
+		this.name = "SaveProfileError";
+		this.failures = failures;
+	}
+}
+
 export function useUpdateProfileMutation() {
 	const qc = useQueryClient();
 
 	return useMutation({
 		mutationFn: async ({ patch, avatar, banner }: SaveProfileInput) => {
-			const calls: Promise<IUser>[] = [];
+			const calls: [SavePart, Promise<IUser>][] = [];
+			const add = (part: SavePart, call: Promise<IUser>) =>
+				calls.push([part, call]);
 
-			if (Object.keys(patch).length > 0) calls.push(updateProfile(patch));
+			if (Object.keys(patch).length > 0)
+				add("profile", updateProfile(patch));
 
-			if (avatar instanceof File) calls.push(uploadAvatar(avatar));
-			else if (avatar === null) calls.push(deleteAvatar());
+			if (avatar instanceof File) add("avatar", uploadAvatar(avatar));
+			else if (avatar === null) add("avatar", deleteAvatar());
 
-			if (banner instanceof File) calls.push(uploadBanner(banner));
-			else if (banner === null) calls.push(deleteBanner());
+			if (banner instanceof File) add("banner", uploadBanner(banner));
+			else if (banner === null) add("banner", deleteBanner());
 
-			await Promise.all(calls);
+			const results = await Promise.allSettled(calls.map(([, c]) => c));
+			const failures = results.flatMap((r, i) =>
+				r.status === "rejected"
+					? [{ part: calls[i][0], error: r.reason as unknown }]
+					: [],
+			);
+			if (failures.length > 0) throw new SaveProfileError(failures);
 		},
 		// Awaited so the form resets onto the saved values, not the old ones.
 		onSettled: () =>

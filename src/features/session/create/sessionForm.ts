@@ -1,4 +1,5 @@
 import { SessionAvailability, SessionFormat } from "../../../types/session";
+import { fieldText } from "../../../i18n/errorText";
 import type { ISystem } from "../../../types/userCard";
 import { combineDateTime } from "../../../utils/dateFormats";
 
@@ -40,33 +41,31 @@ export const sessionFormDefaults: SessionFormValues = {
  * validatePublishable on the backend. */
 export function publishErrors(values: SessionFormValues) {
 	const errors: { field: "location" | "scheduledAt"; message: string }[] = [];
+	const add = (field: "location" | "scheduledAt", code: string) =>
+		errors.push({ field, message: fieldText(field, code) });
+
 	if (values.format === SessionFormat.Offline && !values.location.trim())
-		errors.push({ field: "location", message: "Укажите адрес" });
+		add("location", "required");
 
 	const start = combineDateTime(values.scheduledAt, values.startTime);
-	if (!start) {
-		errors.push({ field: "scheduledAt", message: "Укажите дату" });
-	} else if (new Date(start) <= new Date()) {
-		errors.push({
-			field: "scheduledAt",
-			message: "Это время уже прошло",
-		});
-	}
+	if (!start) add("scheduledAt", "required");
+	else if (new Date(start) <= new Date()) add("scheduledAt", "past");
 	return errors;
 }
 
-export const titleRules = {
-	required: "Название обязательно",
-	minLength: { value: 3, message: "Минимум 3 символа" },
-	maxLength: { value: 100, message: "Максимум 100 символов" },
-};
-
-export const descriptionRules = {
-	maxLength: { value: 2000, message: "Максимум 2000 символов" },
-};
-
-export const seatsRules = {
-	required: "Укажите количество мест",
-	min: { value: 1, message: "Минимум 1 место" },
-	max: { value: 50, message: "Максимум 50 мест" },
-};
+/** Which input shows a field the server rejected. */
+export function sessionFormField(
+	field: string,
+): keyof SessionFormValues | undefined {
+	if (field === "systemId") return "system";
+	const shown = [
+		"title",
+		"description",
+		"maxSeats",
+		"price",
+		"durationHours",
+		"scheduledAt",
+		"location",
+	] as const;
+	return shown.find((name) => name === field);
+}

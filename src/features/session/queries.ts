@@ -5,7 +5,6 @@ import {
 	useQueryClient,
 	type InfiniteData,
 } from "@tanstack/react-query";
-import { isAxiosError } from "axios";
 import {
 	addGameSystem,
 	changeCampaignStatus,
@@ -38,6 +37,7 @@ import {
 } from "./api";
 import { usersCatalogKeys } from "../usersCatalog/queries";
 import { profileKeys } from "../profile/queries";
+import { showError } from "../../components/ui/toast/toastStore";
 import { ChatsListKey } from "./sessionTabs/chatsTab/queries";
 import type { CampaignRef, SessionStatus } from "../../types/session";
 import type { CampaignStatus } from "../../types/campaign";
@@ -222,8 +222,6 @@ export function useCreateSystemMutation(name: string) {
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: gameSystemKeys.searchAll });
 		},
-		throwOnError: (error) =>
-			!(isAxiosError(error) && error.response?.status === 409),
 	});
 }
 
@@ -334,6 +332,7 @@ export function useJoinSessionMutation() {
 
 	return useMutation({
 		mutationFn: (sessionId: string) => joinSession(sessionId),
+		onError: showError,
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
 			qc.invalidateQueries({ queryKey: ChatsListKey.all });

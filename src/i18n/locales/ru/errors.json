@@ -1,0 +1,151 @@
+{
+	"codes": {
+		"USER_NOT_FOUND": "Пользователь не найден",
+		"EMAIL_EXISTS": "Эта почта уже зарегистрирована",
+		"USERNAME_EXISTS": "Это имя пользователя занято",
+		"WRONG_CREDENTIALS": "Неверная почта или пароль",
+		"INVALID_TOKEN": "Вход истёк, войдите снова",
+		"INVALID_DATA": "Проверьте введённые данные",
+		"CANNOT_FOLLOW_SELF": "Нельзя подписаться на себя",
+		"FILE_TOO_LARGE": "Файл слишком большой",
+		"INVALID_FILE_TYPE": "Подойдут только JPG, PNG, WEBP и GIF",
+		"INVALID_CURSOR": "Не удалось загрузить продолжение, обновите страницу",
+		"UNAUTHORIZED": "Войдите в аккаунт",
+		"TOO_MANY_ATTEMPTS": "Слишком много попыток входа, попробуйте позже",
+		"INVALID_PARAMS": "Некорректный запрос",
+		"INTERNAL_ERROR": "Ошибка на сервере, попробуйте позже",
+		"NOT_FOUND": "Не найдено. Возможно, это уже удалили",
+		"INVALID_SESSION_STATUS": "В текущем статусе это действие недоступно",
+		"CONFLICT": "Такая запись уже есть",
+		"SEAT_UNAVAILABLE": "Свободных мест не осталось",
+		"FORBIDDEN": "Нет доступа"
+	},
+	"fields": {
+		"default": {
+			"required": "Обязательное поле",
+			"too_short_one": "Минимум {{count}} символ",
+			"too_short_few": "Минимум {{count}} символа",
+			"too_short_many": "Минимум {{count}} символов",
+			"too_long_one": "Не больше {{count}} символа",
+			"too_long_few": "Не больше {{count}} символов",
+			"too_long_many": "Не больше {{count}} символов",
+			"min": "Не меньше {{min}}",
+			"max": "Не больше {{max}}",
+			"too_many": "Не больше {{max}}",
+			"positive": "Должно быть больше нуля",
+			"invalid_format": "Некорректный формат",
+			"invalid_value": "Недопустимое значение",
+			"unsupported": "Не поддерживается",
+			"taken": "Уже занято"
+		},
+		"email": {
+			"required": "Электронная почта обязательна",
+			"invalid_format": "Некорректный email",
+			"taken": "Эта почта уже зарегистрирована"
+		},
+		"username": {
+			"required": "Имя пользователя обязательно",
+			"invalid_characters": "Только латиница, цифры, точка, - и _",
+			"reserved": "Это имя зарезервировано",
+			"taken": "Это имя занято"
+		},
+		"displayName": {
+			"required": "Введите отображаемое имя"
+		},
+		"password": {
+			"required": "Пароль обязателен",
+			"invalid_characters": "Есть недопустимые символы",
+			"no_lowercase": "Нужна строчная латинская буква",
+			"no_uppercase": "Нужна заглавная латинская буква",
+			"no_digit": "Нужна цифра",
+			"no_special": "Нужен спецсимвол"
+		},
+		"title": {
+			"required": "Название обязательно"
+		},
+		"systemId": {
+			"required": "Выберите систему"
+		},
+		"maxSeats": {
+			"required": "Укажите количество мест",
+			"min_one": "Минимум {{count}} место",
+			"min_few": "Минимум {{count}} места",
+			"min_many": "Минимум {{count}} мест",
+			"max": "Максимум мест: {{max}}",
+			"below_players_one": "Уже вступил {{count}} игрок, меньше мест нельзя",
+			"below_players_few": "Уже вступили {{count}} игрока, меньше мест нельзя",
+			"below_players_many": "Уже вступили {{count}} игроков, меньше мест нельзя"
+		},
+		"price": {
+			"min": "Цена не может быть отрицательной",
+			"locked": "Цену нельзя менять, пока есть участники"
+		},
+		"durationHours": {
+			"positive": "Длительность должна быть больше нуля",
+			"max": "Не больше {{max}} часов"
+		},
+		"scheduledAt": {
+			"required": "Укажите дату",
+			"past": "Это время уже прошло",
+			"too_far": "Слишком далеко в будущем"
+		},
+		"location": {
+			"required": "Укажите адрес"
+		},
+		"links": {
+			"too_many": "Не больше {{max}} ссылок",
+			"url": {
+				"invalid_format": "Некорректный URL",
+				"protocol": "Только http(s)",
+				"unsupported": "Неподдерживаемая платформа",
+				"duplicate": "Такая ссылка уже добавлена"
+			}
+		},
+		"name": {
+			"taken": "Система с таким названием уже существует"
+		},
+		"file": {
+			"too_large": "Файл больше {{max}} МБ",
+			"unsupported": "Подойдут только JPG, PNG, WEBP и GIF"
+		}
+	},
+	"labels": {
+		"title": "Название",
+		"description": "Описание",
+		"briefDescription": "Описание сессии",
+		"format": "Формат",
+		"availability": "Доступность",
+		"maxSeats": "Мест",
+		"price": "Цена",
+		"durationHours": "Длительность",
+		"scheduledAt": "Дата",
+		"location": "Адрес",
+		"systemId": "Система",
+		"email": "Почта",
+		"username": "Имя пользователя",
+		"displayName": "Отображаемое имя",
+		"password": "Пароль",
+		"bio": "О себе",
+		"links": "Ссылки"
+	},
+	"password": {
+		"length": "От {{min}} до {{max}} символов",
+		"lowercase": "Строчная латинская буква",
+		"uppercase": "Заглавная латинская буква",
+		"digit": "Цифра",
+		"special": "Один из знаков {{specials}}",
+		"allowed": "Только латиница, цифры и эти знаки"
+	},
+	"client": {
+		"network": "Нет связи с сервером",
+		"unknown": "Что-то пошло не так",
+		"unfinished_campaign": "Завершите создание нового кампейна или очистите его поля перед сохранением",
+		"part_failed": "{{part}} не сохранён. {{reason}}",
+		"parts": {
+			"profile": "Профиль",
+			"avatar": "Аватар",
+			"banner": "Баннер"
+		},
+		"close": "Закрыть"
+	}
+}

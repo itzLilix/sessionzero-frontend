@@ -12,6 +12,8 @@ import { queryClient } from "../../api/queryClient";
 import type { IProfile } from "../../types/profile";
 import { followUser, unfollowUser } from "./api";
 import { profileKeys } from "../profile/queries";
+import { isAxiosError } from "axios";
+import { showError } from "../../components/ui/toast/toastStore";
 
 export const followingKeys = {
 	all: ["usersList"] as const,
@@ -54,6 +56,12 @@ function patchUserInLists(
 	);
 }
 
+// A 401 opens the login window instead, see FollowButton.
+function showFollowError(error: unknown) {
+	if (!(isAxiosError(error) && error.response?.status === 401))
+		showError(error);
+}
+
 export function useFollowMutation(username: string) {
 	const profileKey = profileKeys.detail(username);
 	const listKey = followingKeys.all;
@@ -81,7 +89,8 @@ export function useFollowMutation(username: string) {
 
 			return { previous };
 		},
-		onError: (_err, _vars, ctx) => {
+		onError: (error, _vars, ctx) => {
+			showFollowError(error);
 			if (ctx?.previous) qc.setQueryData(profileKey, ctx.previous);
 			qc.invalidateQueries({ queryKey: listKey });
 		},
@@ -98,6 +107,7 @@ export function useUnfollowMutation(username: string) {
 
 	return useMutation({
 		mutationFn: () => unfollowUser(username),
+		onError: showFollowError,
 		onSuccess: () => {
 			qc.invalidateQueries({
 				queryKey: profileKeys.detail(username),

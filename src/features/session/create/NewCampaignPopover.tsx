@@ -12,6 +12,12 @@ import { CampaignAvailability } from "../../../types/campaign";
 import { options } from "../../../utils/options";
 import Dropdown from "../../../components/ui/Dropdown";
 import ErrorMessage from "../../../components/ui/inputs/ErrorMessage";
+import { applyFieldErrors, errorText } from "../../../api/mapError";
+import {
+	campaignTitleRules,
+	descriptionRules,
+	LIMITS,
+} from "../../../utils/formRules";
 
 export interface CreateCampaignInput {
 	title: string;
@@ -27,11 +33,6 @@ type NewCampaignPopoverProps = {
 	className?: string;
 };
 
-const titleRules = {
-	required: "Название обязательно",
-	maxLength: { value: 100, message: "Максимум 100 символов" },
-};
-
 const AVAILABILITY_OPTIONS = options([
 	{ value: CampaignAvailability.Open, label: "Публичный" },
 	{ value: CampaignAvailability.Private, label: "Приватный" },
@@ -42,7 +43,7 @@ export default function NewCampaignPopover({
 	onClose,
 	onDirtyChange,
 }: NewCampaignPopoverProps) {
-	const { control, handleSubmit, reset, formState } =
+	const { control, handleSubmit, reset, formState, setError } =
 		useForm<CreateCampaignInput>({
 			mode: "onSubmit",
 			defaultValues: {
@@ -71,8 +72,14 @@ export default function NewCampaignPopover({
 			await onConfirm(data);
 			reset();
 			onClose();
-		} catch {
-			setSubmitError("Не удалось создать кампейн. Попробуйте ещё раз.");
+		} catch (error) {
+			const placed = applyFieldErrors(error, setError, (field) => {
+				if (field === "systemId") return "system";
+				return field === "title" || field === "description"
+					? field
+					: undefined;
+			});
+			setSubmitError(placed ? null : errorText(error));
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -89,7 +96,7 @@ export default function NewCampaignPopover({
 					<Field
 						name="title"
 						control={control}
-						rules={titleRules}
+						rules={campaignTitleRules}
 						label="Название"
 					>
 						{(field) => (
@@ -97,7 +104,7 @@ export default function NewCampaignPopover({
 								{...field}
 								type="text"
 								className="w-full"
-								maxLength={100}
+								maxLength={LIMITS.campaignTitle.max}
 								autoFocus
 							/>
 						)}
@@ -123,12 +130,17 @@ export default function NewCampaignPopover({
 					</LabeledInput>
 				</div>
 
-				<Field name="description" control={control} label="Описание">
+				<Field
+					name="description"
+					control={control}
+					rules={descriptionRules}
+					label="Описание"
+				>
 					{(field) => (
 						<InputText
 							{...field}
 							className="w-full"
-							maxLength={500}
+							maxLength={LIMITS.description.max}
 						/>
 					)}
 				</Field>

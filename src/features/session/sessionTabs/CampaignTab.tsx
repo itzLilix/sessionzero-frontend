@@ -1,4 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
+import { errorText } from "../../../api/mapError";
+import { LIMITS } from "../../../utils/formRules";
 import {
 	useCampaignDetailQuery,
 	useDeleteCampaignMutation,
@@ -253,7 +255,7 @@ export function CampaignTab() {
 										className="font-display text-2xl text-(--text-primary)"
 										value={field.value}
 										onChange={field.onChange}
-										maxLength={100}
+										maxLength={LIMITS.campaignTitle.max}
 										placeholder="Название кампейна"
 									/>
 								)}
@@ -404,7 +406,7 @@ export function CampaignTab() {
 								className="text-(--text-secondary) text-base"
 								value={field.value ?? ""}
 								onChange={field.onChange}
-								maxLength={500}
+								maxLength={LIMITS.description.max}
 								placeholder="Нет описания"
 							/>
 						)}
@@ -416,7 +418,7 @@ export function CampaignTab() {
 				)}
 				{(saveMutation.isError || deleteMutation.isError) && (
 					<p className="text-sm text-(--error)">
-						Не удалось сохранить изменения
+						{errorText(saveMutation.error ?? deleteMutation.error)}
 					</p>
 				)}
 			</div>
@@ -531,7 +533,7 @@ function SessionTieRow({
 									value={field.value ?? ""}
 									onChange={field.onChange}
 									placeholder="Описание отсутствует"
-									maxLength={1000}
+									maxLength={LIMITS.briefDescription.max}
 								/>
 							)}
 						</Field>

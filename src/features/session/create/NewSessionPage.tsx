@@ -17,12 +17,16 @@ import CampaignTieField from "./CampaignTieField";
 import {
 	publishErrors,
 	sessionFormDefaults,
+	sessionFormField,
 	type SessionFormValues,
 } from "./sessionForm";
 import { combineDateTime, formatDate, timeAddTz } from "../../../utils/dateFormats";
 import { AVAILABILITY_OPTIONS, FORMAT_OPTIONS } from "../../../utils/words";
 import { CampaignStatus, type ICampaign } from "../../../types/campaign";
 import useAuth from "../../auth/useAuth";
+import { applyFieldErrors, errorText } from "../../../api/mapError";
+import { fieldText } from "../../../i18n/errorText";
+import i18n from "../../../i18n";
 
 function SessionPreview({
 	values,
@@ -135,7 +139,9 @@ export default function NewSessionPage() {
 	): CreateSessionPayload | null => {
 		const system = campaign?.system ?? data.system;
 		if (!system) {
-			setSubmitError("Выберите систему");
+			setError("system", {
+				message: fieldText("systemId", "required"),
+			});
 			return null;
 		}
 
@@ -170,9 +176,7 @@ export default function NewSessionPage() {
 		(data) => {
 			setSubmitError(null);
 			if (newCampaignMenu && campaignDraftDirty) {
-				setSubmitError(
-					"Завершите создание нового кампейна или очистите его поля перед сохранением сессии.",
-				);
+				setSubmitError(i18n.t("client.unfinished_campaign"));
 				return;
 			}
 			if (publish) {
@@ -195,10 +199,10 @@ export default function NewSessionPage() {
 				},
 				{
 					onSuccess: (data) => navigate(`/sessions/${data.id}`),
-					onError: () =>
-						setSubmitError(
-							"Не удалось сохранить сессию. Попробуйте ещё раз.",
-						),
+					onError: (error) => {
+						applyFieldErrors(error, setError, sessionFormField);
+						setSubmitError(errorText(error));
+					},
 				},
 			);
 		};

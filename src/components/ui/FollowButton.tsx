@@ -25,6 +25,8 @@ export default function FollowButton({
 
 	const follow = useFollowMutation(username);
 	const unfollow = useUnfollowMutation(username);
+	const askLogin = (error: unknown) =>
+		(error as AxiosError).status === 401 && openAuthModal("login");
 
 	if (isOwner) {
 		return (
@@ -47,7 +49,9 @@ export default function FollowButton({
 			<Button
 				variant="secondary"
 				csize="sm"
-				onClick={() => unfollow.mutate()}
+				onClick={() =>
+					unfollow.mutate(undefined, { onError: askLogin })
+				}
 				disabled={disabled}
 				className={className}
 			>
@@ -61,11 +65,7 @@ export default function FollowButton({
 			variant="primary"
 			csize="sm"
 			onClick={() =>
-				follow.mutate(undefined, {
-					onError: (e) =>
-						(e as AxiosError).status === 401 &&
-						openAuthModal("login"),
-				})
+				follow.mutate(undefined, { onError: askLogin })
 			}
 			disabled={disabled}
 			className={className}

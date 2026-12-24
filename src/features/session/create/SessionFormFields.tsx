@@ -19,12 +19,16 @@ import SystemSearch from "../../../components/ui/SystemSearch";
 import { SessionFormat } from "../../../types/session";
 import type { ISystem } from "../../../types/userCard";
 import { AVAILABILITY_OPTIONS, FORMAT_OPTIONS } from "../../../utils/words";
+import type { SessionFormValues } from "./sessionForm";
 import {
+	addressRules,
 	descriptionRules,
+	durationRules,
+	LIMITS,
+	priceRules,
 	seatsRules,
-	titleRules,
-	type SessionFormValues,
-} from "./sessionForm";
+	sessionTitleRules,
+} from "../../../utils/formRules";
 
 type SessionFormFieldsProps = {
 	control: Control<SessionFormValues>;
@@ -47,7 +51,7 @@ export default function SessionFormFields({
 	const format = useWatch({ control, name: "format" });
 	const { errors } = useFormState({
 		control,
-		name: ["location", "scheduledAt"],
+		name: ["location", "scheduledAt", "price", "durationHours", "system"],
 	});
 
 	return (
@@ -58,11 +62,14 @@ export default function SessionFormFields({
 						name="system"
 						control={control}
 						render={({ field }) => (
-							<SystemSearch
-								value={lockedSystem ?? field.value}
-								onChange={field.onChange}
-								disabled={lockedSystem != null}
-							/>
+							<div className="relative">
+								<SystemSearch
+									value={lockedSystem ?? field.value}
+									onChange={field.onChange}
+									disabled={lockedSystem != null}
+								/>
+								<ErrorMessage errMsg={errors.system?.message} />
+							</div>
 						)}
 					/>
 				</LabeledInput>
@@ -70,7 +77,7 @@ export default function SessionFormFields({
 				<Field
 					name="title"
 					control={control}
-					rules={titleRules}
+					rules={sessionTitleRules}
 					label="Название"
 				>
 					{(field) => (
@@ -78,7 +85,7 @@ export default function SessionFormFields({
 							{...field}
 							type="text"
 							className="w-full"
-							maxLength={titleRules.maxLength.value}
+							maxLength={LIMITS.sessionTitle.max}
 						/>
 					)}
 				</Field>
@@ -93,7 +100,7 @@ export default function SessionFormFields({
 						<InputText
 							{...field}
 							className="w-full"
-							maxLength={descriptionRules.maxLength.value}
+							maxLength={LIMITS.description.max}
 						/>
 					)}
 				</Field>
@@ -138,7 +145,7 @@ export default function SessionFormFields({
 					<LabeledInput label="Адрес">
 						<div className="relative">
 							<Input
-								{...register("location")}
+								{...register("location", addressRules)}
 								type="text"
 								placeholder="Город, улица, дом"
 								className="w-full"
@@ -174,17 +181,23 @@ export default function SessionFormFields({
 						/>
 					</LabeledInput>
 					<LabeledInput label="Длительность">
-						<Input
-							{...register("durationHours", {
-								valueAsNumber: true,
-							})}
-							type="number"
-							min={1}
-							max={24}
-							step={0.5}
-							placeholder="4 часа"
-							className="w-full"
-						/>
+						<div className="relative">
+							<Input
+								{...register("durationHours", {
+									valueAsNumber: true,
+									...durationRules,
+								})}
+								type="number"
+								min={0.5}
+								max={LIMITS.duration.max}
+								step={0.5}
+								placeholder="4 часа"
+								className="w-full"
+							/>
+							<ErrorMessage
+								errMsg={errors.durationHours?.message}
+							/>
+						</div>
 					</LabeledInput>
 				</div>
 			</TextField>
@@ -200,8 +213,8 @@ export default function SessionFormFields({
 						<Input
 							{...field}
 							type="number"
-							min={seatsRules.min.value}
-							max={seatsRules.max.value}
+							min={LIMITS.seats.min}
+							max={LIMITS.seats.max}
 							className="w-full"
 							onChange={(e) =>
 								field.onChange(Number(e.target.value))
@@ -211,14 +224,17 @@ export default function SessionFormFields({
 				</Field>
 				<LabeledInput label="Цена">
 					<div className="flex items-center gap-4">
-						<Input
-							{...register("price")}
-							type="number"
-							min={0}
-							placeholder="1000"
-							className="flex-1"
-							disabled={isFree}
-						/>
+						<div className="relative flex-1">
+							<Input
+								{...register("price", priceRules)}
+								type="number"
+								min={0}
+								placeholder="1000"
+								className="w-full"
+								disabled={isFree}
+							/>
+							<ErrorMessage errMsg={errors.price?.message} />
+						</div>
 						<label className="flex items-center gap-2 text-base text-(--text-primary) cursor-pointer select-none">
 							<input
 								type="checkbox"
