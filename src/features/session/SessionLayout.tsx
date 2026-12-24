@@ -204,7 +204,7 @@ function SessionHeader({ user }: { user: IUser | null }) {
 					)}
 				</h1>
 			</div>
-			{role.is(SessionRelation.Viewer) && (
+			{role.in([SessionRelation.Viewer, SessionRelation.Left]) && (
 				<div className="flex items-center gap-4 shrink-0">
 					<Price price={sessionData.session.price} />
 					<ApplyButton
