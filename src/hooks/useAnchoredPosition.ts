@@ -42,10 +42,7 @@ export default function useAnchoredPosition(
 	const [pos, setPos] = useState<AnchoredPosition | null>(null);
 
 	useLayoutEffect(() => {
-		if (!isOpen) {
-			setPos(null);
-			return;
-		}
+		if (!isOpen) return;
 		const update = () => {
 			const el = anchorRef.current;
 			if (!el) return;
@@ -102,5 +99,5 @@ export default function useAnchoredPosition(
 		};
 	}, [isOpen, anchorRef, align]);
 
-	return pos;
+	return isOpen ? pos : null;
 }

@@ -2,7 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import AppHeader from "./AppHeader";
 import AuthModal from "../../features/auth/AuthModal";
 import ListLoading from "../ui/ListLoading";
-import useAuth from "../../features/auth/AuthProvider";
+import useAuth from "../../features/auth/useAuth";
 import ErrorBoundary from "../ErrorBoundary";
 
 export default function RootLayout() {

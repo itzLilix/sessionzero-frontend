@@ -1,8 +1,11 @@
 import { SessionAvailability } from "./session";
 import type { ISystem } from "./userCard";
 
-const { Application, ...CampaignAvailability } = SessionAvailability;
-export { CampaignAvailability };
+// Campaigns cannot be joined by application, unlike sessions.
+export const CampaignAvailability = {
+	Open: SessionAvailability.Open,
+	Private: SessionAvailability.Private,
+} as const;
 
 export type CampaignAvailability =
 	(typeof CampaignAvailability)[keyof typeof CampaignAvailability];

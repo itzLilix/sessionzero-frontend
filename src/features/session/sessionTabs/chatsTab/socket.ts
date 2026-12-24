@@ -15,7 +15,7 @@ import {
 	useUnpinMessageMutation,
 } from "./queries";
 import type { MessagePage, SendMessageBody } from "./api";
-import useAuth from "../../../auth/AuthProvider";
+import useAuth from "../../../auth/useAuth";
 import type {
 	ChatMessage,
 	PinnedMessage,

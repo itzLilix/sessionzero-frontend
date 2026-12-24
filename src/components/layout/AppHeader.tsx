@@ -11,7 +11,7 @@ import type { IUser } from "../../types/user";
 import { useLogoutMutation } from "../../features/auth/queries";
 import { useAuthModal } from "../../features/auth/authModalStore";
 import Logo from "../ui/Logo";
-import useAuth from "../../features/auth/AuthProvider";
+import useAuth from "../../features/auth/useAuth";
 
 type ProfileMenuProps = {
 	user: IUser;
@@ -140,9 +140,8 @@ export default function AppHeader() {
 				<Input placeholder={"Поиск..."} csize={"sm"} type="search" />
 				<Button
 					onClick={() => {
-						user
-							? navigate("/sessions/new")
-							: openAuthModal("login");
+						if (user) navigate("/sessions/new");
+						else openAuthModal("login");
 					}}
 					variant="secondary"
 					csize="sm"

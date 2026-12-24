@@ -1,9 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useCurrentUser } from "./queries";
-import type { IUser } from "../../types/user";
-
-type AuthContextValue = { user: IUser | null; isLoading: boolean };
-const AuthContext = createContext<AuthContextValue | null>(null);
+import { AuthContext } from "./useAuth";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const { data: user, isLoading } = useCurrentUser();
@@ -12,10 +9,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			{children}
 		</AuthContext.Provider>
 	);
-}
-
-export default function useAuth() {
-	const ctx = useContext(AuthContext);
-	if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-	return ctx;
 }

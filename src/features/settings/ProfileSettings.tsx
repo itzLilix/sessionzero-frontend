@@ -26,7 +26,7 @@ import {
 import { useUpdateProfileMutation, type UpdateProfileInput } from "./queries";
 import { detectPlatform } from "../socials/platforms";
 import genericIcon from "../../assets/socials/generic.png";
-import useAuth from "../auth/AuthProvider";
+import useAuth from "../auth/useAuth";
 import { mapError } from "../../api/mapError";
 
 type FormInput = UpdateProfileInput & {

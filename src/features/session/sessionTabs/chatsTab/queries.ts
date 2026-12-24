@@ -20,7 +20,7 @@ import {
 	type MessagePage,
 } from "./api";
 import type { ChatMessage, ReplySnippet } from "../../../../types/chat";
-import useAuth from "../../../auth/AuthProvider";
+import useAuth from "../../../auth/useAuth";
 import { useEffect } from "react";
 
 export const ChatsListKey = {

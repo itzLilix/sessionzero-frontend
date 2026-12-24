@@ -27,7 +27,7 @@ import ListLoading from "../../components/ui/ListLoading";
 import EmptyState from "../../components/ui/EmptyState";
 import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import { SessionList } from "../session/ownLists/sessionList";
-import useAuth from "../auth/AuthProvider";
+import useAuth from "../auth/useAuth";
 
 const TAB_OPTIONS = options([
 	{ value: "hosted", label: "Партии мастера" },

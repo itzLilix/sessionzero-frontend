@@ -31,7 +31,7 @@ import {
 	usePinnedMessagesQuery,
 	useResolveMessages,
 } from "./queries";
-import useAuth from "../../../auth/AuthProvider";
+import useAuth from "../../../auth/useAuth";
 import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
 import CreateGroupChatModal, {

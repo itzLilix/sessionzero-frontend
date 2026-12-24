@@ -15,7 +15,7 @@ import { useAuthModal } from "../../../features/auth/authModalStore";
 import { formatDatetime } from "../../../utils/dateFormats";
 import { useJoinSessionMutation } from "../../../features/session/queries";
 import zeroCard from "../../../assets/zero-card.svg";
-import useAuth from "../../../features/auth/AuthProvider";
+import useAuth from "../../../features/auth/useAuth";
 
 const DEFAULT_BADGE_COLOR = "var(--border)";
 

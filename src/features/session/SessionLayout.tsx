@@ -19,14 +19,15 @@ import { ApplyButton, Price } from "../../components/ui/cards/SessionCard";
 import type { IUserBrief } from "../../types/userCard";
 import AvatarImage from "../../components/ui/AvatarImage";
 import GMBadge from "../../components/ui/GMBadge";
-import { SessionProvider, useSessionRole } from "./SessionContext";
+import { useSessionRole } from "./SessionContext";
+import { SessionProvider } from "./SessionProvider";
 import type { IUser } from "../../types/user";
 import Rating from "../../components/ui/UserRating";
 import TextSeparator from "../../components/ui/TextSeparator";
 import { pluralPartiy } from "../../utils/words";
 import EmptyState from "../../components/ui/EmptyState";
 import ListLoading from "../../components/ui/ListLoading";
-import useAuth from "../auth/AuthProvider";
+import useAuth from "../auth/useAuth";
 
 type TabDef = {
 	to: string;

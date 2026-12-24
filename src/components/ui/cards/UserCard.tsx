@@ -11,7 +11,7 @@ import { formatDateRelative } from "../../../utils/dateFormats";
 import { FORMAT_LABEL, pluralPartiy, TYPE_LABEL } from "../../../utils/words";
 import { CardLine } from "./CardLine";
 import Button from "../Button";
-import useAuth from "../../../features/auth/AuthProvider";
+import useAuth from "../../../features/auth/useAuth";
 
 export type userCardProps = {
 	profileData: IUserCard;

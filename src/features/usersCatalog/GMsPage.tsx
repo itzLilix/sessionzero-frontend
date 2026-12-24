@@ -19,7 +19,7 @@ import ToggleView from "../../components/ui/ToggleView";
 import { FORMAT_OPTIONS, TYPE_OPTIONS } from "../../utils/words";
 import { parseEnum, useUrlSearch, useUrlState } from "../../hooks/useUrlState";
 import { useInView } from "react-intersection-observer";
-import useAuth from "../auth/AuthProvider";
+import useAuth from "../auth/useAuth";
 
 const SORT_OPTIONS = options([
 	{ value: UserSortBy.Rating, label: "Рейтинг" },

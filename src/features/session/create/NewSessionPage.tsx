@@ -18,7 +18,7 @@ import { sessionFormDefaults, type SessionFormValues } from "./sessionForm";
 import { formatDate, timeAddTz } from "../../../utils/dateFormats";
 import { AVAILABILITY_OPTIONS, FORMAT_OPTIONS } from "../../../utils/words";
 import { CampaignStatus, type ICampaign } from "../../../types/campaign";
-import useAuth from "../../auth/AuthProvider";
+import useAuth from "../../auth/useAuth";
 
 function SessionPreview({
 	values,
