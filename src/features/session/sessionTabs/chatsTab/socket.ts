@@ -18,10 +18,11 @@ import {
 	useSendMessageRest,
 	useUnpinMessageMutation,
 } from "./queries";
-import type { MessagePage, SendMessageBody } from "./api";
+import type { MessagePage } from "./api";
 import useAuth from "../../../auth/useAuth";
 import type {
 	ChatMessage,
+	MessageAttachment,
 	PinnedMessage,
 	ReplySnippet,
 } from "../../../../types/chat";
@@ -54,7 +55,7 @@ interface OutgoingAction {
 	type: ChatEventType;
 	body?: string;
 	replyToId?: string;
-	attachments?: SendMessageBody["attachments"];
+	attachmentIds?: string[];
 	mentionedUserIds?: string[];
 	clientNonce?: string;
 	messageId?: string;
@@ -172,6 +173,7 @@ export function useChatSocket(chatID: string) {
 			body: string,
 			opts?: {
 				replyToId?: string;
+				attachmentIds?: string[];
 				clientNonce?: string;
 				mentionedUserIds?: string[];
 			},
@@ -180,6 +182,7 @@ export function useChatSocket(chatID: string) {
 				type: ChatEventType.Message,
 				body,
 				replyToId: opts?.replyToId,
+				attachmentIds: opts?.attachmentIds,
 				mentionedUserIds: opts?.mentionedUserIds,
 				clientNonce: opts?.clientNonce,
 			}),
@@ -241,9 +244,13 @@ export function useComposerSend(chatID: string) {
 	const deleteMutation = useDeleteMessageMutation(chatID);
 
 	const send = useCallback(
-		(body: string, replyTo?: ReplySnippet) => {
+		(
+			body: string,
+			replyTo?: ReplySnippet,
+			attachments?: MessageAttachment[],
+		) => {
 			if (status !== ConnectionStatus.Open) {
-				restMutation.mutate({ body, replyTo });
+				restMutation.mutate({ body, replyTo, attachments });
 				return;
 			}
 
@@ -256,18 +263,20 @@ export function useComposerSend(chatID: string) {
 				createdAt: new Date().toISOString(),
 				clientNonce: nonce,
 				replyTo: replyTo,
+				attachments,
 			};
 
 			upsertMessage(queryClient, chatID, optimistic);
 
 			const sent = sendViaSocket(body, {
 				replyToId: replyTo?.messageId,
+				attachmentIds: attachments?.map((a) => a.id),
 				clientNonce: nonce,
 			});
 			if (!sent) {
 				// Reported open but the send call itself failed synchronously
 				// (rare) — drop the optimistic entry's socket path, retry REST.
-				restMutation.mutate({ body, replyTo });
+				restMutation.mutate({ body, replyTo, attachments });
 				return;
 			}
 
@@ -417,7 +426,7 @@ export function useComposerSend(chatID: string) {
 			// be tangled up in a stale timeout closure from the first
 			// attempt.
 			removeMessage(queryClient, chatID, message.id);
-			send(message.body, message.replyTo);
+			send(message.body, message.replyTo, message.attachments);
 		},
 		[queryClient, chatID, send],
 	);

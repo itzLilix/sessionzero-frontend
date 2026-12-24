@@ -17,8 +17,10 @@ import type { IUserBrief } from "../../../../types/userCard";
 import {
 	ChatKind,
 	getChatTitle,
+	messagePreview,
 	type ChatSummary,
 	type ChatMessage,
+	type MessageAttachment,
 	type ReplySnippet,
 	type ChatPermissions,
 	type PinnedMessage,
@@ -35,6 +37,8 @@ import useAuth from "../../../auth/useAuth";
 import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
 import CreateChatModal from "./CreateChatModal";
+import { MessageAttachments, UploadTray } from "./Attachments";
+import { useUploads } from "./uploads";
 import CloseButton from "../../../../components/ui/CloseButton";
 import { useInView } from "react-intersection-observer";
 
@@ -253,7 +257,7 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 					{sender}:{" "}
 				</span>
 			)}
-			{last.body}
+			{messagePreview(last.body)}
 		</p>
 	);
 }
@@ -394,7 +398,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		setReplyTarget({
 			messageId: message.id,
 			senderId: message.senderId,
-			contentPreview: message.body.slice(0, 200),
+			contentPreview: messagePreview(message.body),
 		});
 	};
 
@@ -468,6 +472,8 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 				</div>
 
 				<Composer
+					key={chat.id}
+					chatId={chat.id}
 					send={send}
 					editMessage={edit}
 					permissions={permissions}
@@ -511,6 +517,7 @@ function MessageRow({
 	registerRef?: (el: HTMLDivElement | null) => void;
 }) {
 	const { users, currentUserId } = useChatData();
+	const chatId = useCurrentChatId();
 	const sender = users[message.senderId];
 	const replyTo = message.replyTo?.deleted ? undefined : message.replyTo;
 
@@ -585,9 +592,16 @@ function MessageRow({
 					users={users}
 					deleted={!!message.replyTo?.deleted}
 				/>
-				<p className="text-(--text-primary) wrap-break-word text-base">
-					{message.body}
-				</p>
+				{message.body && (
+					<p className="text-(--text-primary) wrap-break-word text-base">
+						{message.body}
+					</p>
+				)}
+				<MessageAttachments
+					chatId={chatId}
+					attachments={message.attachments}
+					pending={pending || failed}
+				/>
 			</div>
 		</div>
 	);
@@ -628,7 +642,9 @@ function ReplyPreview({
 				{displayNameOf(users, replyTo.senderId)}
 			</span>
 			<span className="text-(--text-secondary)">
-				{replyToMessage?.body.slice(0, 200) ?? replyTo.contentPreview}
+				{messagePreview(
+					replyToMessage?.body ?? replyTo.contentPreview,
+				)}
 			</span>
 		</button>
 	);
@@ -802,6 +818,7 @@ function ComposerButton({
 }
 
 function Composer({
+	chatId,
 	send,
 	editMessage,
 	permissions,
@@ -812,7 +829,12 @@ function Composer({
 	onCancelEdit,
 	onSent,
 }: {
-	send: (body: string, replyTo?: ReplySnippet | undefined) => void;
+	chatId: string;
+	send: (
+		body: string,
+		replyTo?: ReplySnippet,
+		attachments?: MessageAttachment[],
+	) => void;
 	editMessage: (messageId: string, body: string) => void;
 	permissions?: ChatPermissions;
 	isDirect: boolean;
@@ -825,11 +847,18 @@ function Composer({
 	const [text, setText] = useState("");
 	const { users } = useChatData();
 
+	const files = useUploads(chatId);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
 
 	const canSend = permissions?.canSendMessages ?? true;
 	const canSendFiles = permissions?.canSendFiles ?? true;
 	const isEditing = !!editTarget;
+	const hasFiles = isEditing
+		? !!editTarget.attachments?.length
+		: files.uploads.length > 0;
+	const canSubmit =
+		(!!text.trim() || hasFiles) && (isEditing || files.ready);
 
 	useEffect(() => {
 		if (replyTarget) {
@@ -853,7 +882,7 @@ function Composer({
 
 	const handleSend = () => {
 		const trimmed = text.trim();
-		if (!trimmed) return;
+		if (!canSubmit) return;
 		if (editTarget) {
 			if (trimmed !== editTarget.body) {
 				editMessage(editTarget.id, trimmed);
@@ -862,7 +891,7 @@ function Composer({
 			onCancelEdit();
 			return;
 		}
-		send(trimmed, replyTarget);
+		send(trimmed, replyTarget, files.take());
 		setText("");
 		onSent?.();
 	};
@@ -890,7 +919,7 @@ function Composer({
 							Редактирование сообщения
 						</p>
 						<p className="text-sm text-(--text-secondary) truncate">
-							{editTarget.body}
+							{messagePreview(editTarget.body)}
 						</p>
 					</div>
 					<CloseButton
@@ -918,13 +947,34 @@ function Composer({
 					</div>
 				)
 			)}
+			{!isEditing && (
+				<UploadTray
+					uploads={files.uploads}
+					rejected={files.rejected}
+					onRemove={files.remove}
+					onRetry={files.retry}
+				/>
+			)}
 			<div className="rounded-xl outline outline-(--border) flex items-center gap-2 px-3 h-14 z-2">
 				{canSendFiles && !isEditing && (
-					<ComposerButton
-						icon="attach_file"
-						label="Прикрепить файлы"
-						onClick={() => {}}
-					/>
+					<>
+						<ComposerButton
+							icon="attach_file"
+							label="Прикрепить файлы"
+							onClick={() => fileInputRef.current?.click()}
+						/>
+						<input
+							ref={fileInputRef}
+							type="file"
+							multiple
+							className="hidden"
+							onChange={(e) => {
+								files.add([...(e.target.files ?? [])]);
+								e.target.value = "";
+								inputRef.current?.focus();
+							}}
+						/>
+					</>
 				)}
 				<input
 					value={text}
@@ -965,7 +1015,7 @@ function Composer({
 					icon={isEditing ? "check" : "send"}
 					label={isEditing ? "Сохранить" : "Отправить"}
 					onClick={handleSend}
-					disabled={!text.trim()}
+					disabled={!canSubmit}
 				/>
 			</div>
 		</div>
@@ -1036,7 +1086,7 @@ function PinnedBar({
 							` ${index + 1}/${pinnedMessages.length}`}
 					</p>
 					<p className="text-sm text-(--text-secondary) truncate">
-						{currentMsg ? currentMsg.body : "…"}
+						{currentMsg ? messagePreview(currentMsg.body) : "…"}
 					</p>
 				</div>
 			</button>
@@ -1168,7 +1218,7 @@ function PinnedListPanel({
 									/>
 								)}
 								<p className="text-(--text-primary) wrap-break-word text-base">
-									{m.body}
+									{messagePreview(m.body)}
 								</p>
 							</div>
 						</button>

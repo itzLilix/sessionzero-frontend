@@ -43,19 +43,16 @@ export function getChatTitle(
 	return "Чат без названия";
 }
 
+/** What stands for a message where only one line of it fits. */
+export function messagePreview(body?: string): string {
+	// A message without a text always has files.
+	return body?.slice(0, 200) || "Вложение";
+}
+
 export type ChatLastMessage = {
 	senderId: string;
 	body: string;
 	hasAttachment: boolean;
-};
-
-export type ChatMessageAttachment = {
-	id: string;
-	messageId: string;
-	name: string;
-	url: string;
-	mimeType: string;
-	sizeBytes: number;
 };
 
 export const ChatRole = {
@@ -83,7 +80,6 @@ export type ReplySnippet = {
 export type MessageAttachment = {
 	id: string;
 	fileName: string;
-	url: string;
 	mimeType: string;
 	sizeBytes: number;
 };

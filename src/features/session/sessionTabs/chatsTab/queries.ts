@@ -25,6 +25,7 @@ import {
 import type {
 	ChatMessage,
 	ChatSummary,
+	MessageAttachment,
 	ReplySnippet,
 	SessionChats,
 } from "../../../../types/chat";
@@ -147,12 +148,19 @@ export function useSendMessageRest(chatID: string) {
 		mutationFn: ({
 			body,
 			replyTo,
+			attachments,
 		}: {
 			body: string;
 			replyTo?: ReplySnippet;
-		}) => sendMessage(chatID, { body, replyToId: replyTo?.messageId }),
+			attachments?: MessageAttachment[];
+		}) =>
+			sendMessage(chatID, {
+				body,
+				replyToId: replyTo?.messageId,
+				attachmentIds: attachments?.map((a) => a.id),
+			}),
 
-		onMutate: async ({ body, replyTo }) => {
+		onMutate: async ({ body, replyTo, attachments }) => {
 			await queryClient.cancelQueries({
 				queryKey: MessagesKey.chat(chatID),
 			});
@@ -166,6 +174,7 @@ export function useSendMessageRest(chatID: string) {
 				senderId: user?.id ?? "",
 				body: body,
 				replyTo: replyTo,
+				attachments,
 				createdAt: new Date().toISOString(),
 			};
 

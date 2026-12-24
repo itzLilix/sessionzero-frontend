@@ -5,6 +5,7 @@ import type {
 	ChatSummary,
 	PinnedMessage,
 	SessionChats,
+	MessageAttachment,
 } from "../../../../types/chat";
 
 export async function fetchChatsList(
@@ -68,13 +69,45 @@ export async function fetchMessages(
 export type SendMessageBody = {
 	body: string;
 	replyToId?: string;
-	attachments?: {
-		fileName: string;
-		url: string;
-		mimeType?: string;
-		sizeBytes?: number;
-	}[];
+	attachmentIds?: string[];
 };
+
+/** Uploads a file for a message still to be sent. */
+export async function uploadFile(
+	chatID: string,
+	file: File,
+	opts: { signal: AbortSignal; onProgress: (progress: number) => void },
+): Promise<MessageAttachment> {
+	const { data } = await sessionApi.post<MessageAttachment>(
+		`/chats/${chatID}/files`,
+		file,
+		{
+			headers: {
+				"Content-Type": "application/octet-stream",
+				"X-File-Name": encodeURIComponent(file.name),
+			},
+			signal: opts.signal,
+			onUploadProgress: (e) => opts.onProgress(e.progress ?? 0),
+		},
+	);
+	return data;
+}
+
+/** Deletes an uploaded file that was not sent. */
+export async function discardFile(chatID: string, fileID: string) {
+	await sessionApi.delete(`/chats/${chatID}/files/${fileID}`);
+}
+
+/** Has the browser save the file. */
+export async function downloadFile(chatID: string, fileID: string) {
+	const url = `/chats/${chatID}/files/${fileID}`;
+	// A plain link can neither refresh an expired session nor report an error.
+	await sessionApi.head(url);
+	const link = document.createElement("a");
+	link.href = sessionApi.getUri({ url, params: { download: 1 } });
+	link.download = "";
+	link.click();
+}
 
 export async function sendMessage(
 	chatID: string,

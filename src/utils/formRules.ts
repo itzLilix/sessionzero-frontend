@@ -18,6 +18,7 @@ export const LIMITS = {
 	seats: { min: 1, max: 50 },
 	duration: { max: 24 },
 	links: { max: 10 },
+	attachments: { count: 10, megabytes: 100 },
 	upload: { megabytes: 5, extensions: [".jpg", ".jpeg", ".png", ".webp", ".gif"] },
 };
 
