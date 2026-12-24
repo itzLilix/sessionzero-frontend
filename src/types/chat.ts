@@ -82,9 +82,11 @@ export type MessageAttachment = {
 	fileName: string;
 	mimeType: string;
 	sizeBytes: number;
-	/** In pixels, for images. */
+	/** In pixels, for images and videos. */
 	width?: number;
 	height?: number;
+	/** For audio and videos. */
+	durationMs?: number;
 };
 
 export type ChatMessage = {

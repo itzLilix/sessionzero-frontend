@@ -57,6 +57,8 @@ export function FileCard({
 	error,
 	progress,
 	thumbnail,
+	leading,
+	details,
 	className,
 	children,
 }: {
@@ -67,6 +69,10 @@ export function FileCard({
 	progress?: number;
 	/** Replaces the icon. */
 	thumbnail?: string;
+	/** Replaces the icon too. */
+	leading?: ReactNode;
+	/** Replaces the type and size. */
+	details?: ReactNode;
 	className?: string;
 	children: ReactNode;
 }) {
@@ -78,7 +84,9 @@ export function FileCard({
 				className,
 			)}
 		>
-			{thumbnail ? (
+			{leading ? (
+				leading
+			) : thumbnail ? (
 				<img
 					src={thumbnail}
 					alt=""
@@ -94,18 +102,22 @@ export function FileCard({
 				<p title={name} className="truncate text-(--text-primary)">
 					{name}
 				</p>
-				<p
-					title={error ?? undefined}
-					className={clsx(
-						"truncate text-sm",
-						error ? "text-(--error)" : "text-(--text-muted)",
-					)}
-				>
-					{error ??
-						[ext.toUpperCase(), formatFileSize(size)]
-							.filter(Boolean)
-							.join(" · ")}
-				</p>
+				{details && !error ? (
+					details
+				) : (
+					<p
+						title={error ?? undefined}
+						className={clsx(
+							"truncate text-sm",
+							error ? "text-(--error)" : "text-(--text-muted)",
+						)}
+					>
+						{error ??
+							[ext.toUpperCase(), formatFileSize(size)]
+								.filter(Boolean)
+								.join(" · ")}
+					</p>
+				)}
 			</div>
 			<div className="flex shrink-0">{children}</div>
 			{progress !== undefined && (

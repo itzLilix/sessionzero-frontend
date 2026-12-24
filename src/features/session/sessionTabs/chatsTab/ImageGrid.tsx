@@ -4,11 +4,7 @@ import Icon from "../../../../components/ui/Icon";
 import { formatFileSize } from "../../../../utils/file";
 import { fileUrl, probeFile } from "./api";
 import { FileActions, FileButton } from "./FileCard";
-import { localPreviews, type ImageAttachment } from "./uploads";
-
-const MAX_WIDTH = 448;
-const MAX_HEIGHT = 350;
-const MIN_SIDE = 64;
+import { localPreviews, singleSize, type ImageAttachment } from "./uploads";
 
 // How many images go to each row, by their number. Three have their own layout.
 const ROWS: Record<number, number[]> = {
@@ -37,16 +33,6 @@ function tileClasses(count: number): string[] {
 	if (count === 3) return THREE;
 	const rows = ROWS[count] ?? Array(Math.ceil(count / 3)).fill(3);
 	return rows.flatMap((size: number) => Array(size).fill(ROW_TILE[size]));
-}
-
-/** The size of a lone image: fits the message, never enlarged, and panoramas
- * are cropped rather than turned into a thin strip. */
-function singleSize({ width, height }: ImageAttachment) {
-	const scale = Math.min(1, MAX_WIDTH / width, MAX_HEIGHT / height);
-	return {
-		width: Math.max(MIN_SIDE, Math.round(width * scale)),
-		height: Math.max(MIN_SIDE, Math.round(height * scale)),
-	};
 }
 
 /** The images of a message; a click opens them full screen. */

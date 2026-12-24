@@ -79,7 +79,7 @@ export async function uploadFile(
 	opts: {
 		signal: AbortSignal;
 		onProgress: (progress: number) => void;
-		image?: { width: number; height: number };
+		media?: { width?: number; height?: number; durationMs?: number };
 	},
 ): Promise<MessageAttachment> {
 	const { data } = await sessionApi.post<MessageAttachment>(
@@ -90,7 +90,7 @@ export async function uploadFile(
 				"Content-Type": "application/octet-stream",
 				"X-File-Name": encodeURIComponent(file.name),
 			},
-			params: { width: opts.image?.width, height: opts.image?.height },
+			params: opts.media,
 			signal: opts.signal,
 			onUploadProgress: (e) => opts.onProgress(e.progress ?? 0),
 		},

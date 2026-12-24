@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { MessageAttachment } from "../../../../types/chat";
+import AudioCard from "./AudioCard";
 import { FileActions, FileButton, FileCard } from "./FileCard";
 import ImageGrid from "./ImageGrid";
-import { isImage, type Upload } from "./uploads";
+import { isAudio, isImage, isVideo, type Upload } from "./uploads";
+import VideoCard from "./VideoCard";
 
-/** The files of a message: images as a grid, the rest as cards below it. */
+/** The files of a message: images as a grid, the rest below it. */
 export function MessageAttachments({
 	chatId,
 	attachments = [],
@@ -23,14 +25,14 @@ export function MessageAttachments({
 			{images.length > 0 && (
 				<ImageGrid chatId={chatId} images={images} pending={pending} />
 			)}
-			{files.map((file) => (
-				<AttachmentCard
-					key={file.id}
-					chatId={chatId}
-					file={file}
-					pending={pending}
-				/>
-			))}
+			{files.map((file) => {
+				const common = { chatId, pending };
+				if (isVideo(file))
+					return <VideoCard key={file.id} file={file} {...common} />;
+				if (isAudio(file))
+					return <AudioCard key={file.id} file={file} {...common} />;
+				return <AttachmentCard key={file.id} file={file} {...common} />;
+			})}
 		</div>
 	);
 }

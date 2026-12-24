@@ -3,6 +3,7 @@ import { isCancel } from "axios";
 import { errorText } from "../../../../api/mapError";
 import { fieldText } from "../../../../i18n/errorText";
 import type { MessageAttachment } from "../../../../types/chat";
+import { fileIcon } from "../../../../utils/file";
 import { LIMITS } from "../../../../utils/formRules";
 import { discardFile, uploadFile } from "./api";
 
@@ -27,22 +28,110 @@ export type ImageAttachment = MessageAttachment & {
 export const isImage = (file: MessageAttachment): file is ImageAttachment =>
 	file.mimeType.startsWith("image/") && !!file.width && !!file.height;
 
-/** Links to the images sent from this page, by attachment id. They point to the
+export type VideoAttachment = ImageAttachment & { durationMs: number };
+export type AudioAttachment = MessageAttachment & { durationMs: number };
+
+// Likewise, the sender's browser could play these.
+export const isVideo = (file: MessageAttachment): file is VideoAttachment =>
+	file.mimeType.startsWith("video/") &&
+	!!file.width &&
+	!!file.height &&
+	!!file.durationMs;
+export const isAudio = (file: MessageAttachment): file is AudioAttachment =>
+	file.mimeType.startsWith("audio/") && !!file.durationMs;
+
+const MAX_WIDTH = 448;
+const MAX_HEIGHT = 350;
+const MIN_SIDE = 64;
+
+/** The size of a lone image or video: fits the message, never enlarged, and panoramas
+ * are cropped rather than turned into a thin strip. */
+export function singleSize({
+	width,
+	height,
+}: {
+	width: number;
+	height: number;
+}) {
+	const scale = Math.min(1, MAX_WIDTH / width, MAX_HEIGHT / height);
+	return {
+		width: Math.max(MIN_SIDE, Math.round(width * scale)),
+		height: Math.max(MIN_SIDE, Math.round(height * scale)),
+	};
+}
+
+/** Links to the media sent from this page, by attachment id. They point to the
  * picked files, take no memory to speak of, and so are kept for good. */
 export const localPreviews = new Map<string, string>();
 
-/** Opens the file as an image; nothing if it isn't one the browser can show. */
-async function readImage(file: File) {
+type Media = {
+	url: string;
+	width?: number;
+	height?: number;
+	durationMs?: number;
+};
+
+const MEDIA_TIMEOUT = 10_000;
+
+/** Opens an image, audio or video; nothing if the browser can't. */
+async function readMedia(file: File): Promise<Media | undefined> {
 	const name = file.name.toLowerCase();
-	if (!LIMITS.upload.extensions.some((ext) => name.endsWith(ext))) return;
+	const icon = fileIcon(name);
+	const read = LIMITS.upload.extensions.some((ext) => name.endsWith(ext))
+		? readImage
+		: icon === "audio_file" || icon === "video_file"
+			? (url: string) => readPlayable(url, icon === "video_file")
+			: undefined;
+	if (!read) return;
+
 	const url = URL.createObjectURL(file);
-	const image = new Image();
-	image.src = url;
 	try {
-		await image.decode();
-		return { url, width: image.naturalWidth, height: image.naturalHeight };
+		return { url, ...(await read(url)) };
 	} catch {
 		URL.revokeObjectURL(url);
+	}
+}
+
+async function readImage(url: string) {
+	const image = new Image();
+	image.src = url;
+	await image.decode();
+	return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
+async function readPlayable(url: string, isVideo: boolean) {
+	const media = document.createElement(isVideo ? "video" : "audio");
+	const signal = AbortSignal.timeout(MEDIA_TIMEOUT);
+	const event = (name: string) =>
+		new Promise((resolve, reject) => {
+			media.addEventListener(name, resolve, { once: true });
+			media.addEventListener("error", reject, { once: true });
+			signal.addEventListener("abort", reject, { once: true });
+		});
+	try {
+		const loaded = event("loadedmetadata");
+		media.preload = "metadata";
+		media.src = url;
+		await loaded;
+		// Recordings made in a browser don't state their duration; going to the
+		// end makes it known.
+		if (media.duration === Infinity) {
+			const known = event("durationchange");
+			media.currentTime = Number.MAX_SAFE_INTEGER;
+			await known;
+		}
+		const durationMs = Math.round(media.duration * 1000);
+		if (!(media instanceof HTMLVideoElement)) return { durationMs };
+		// Zero if only the sound can be played.
+		if (!media.videoWidth) throw new Error("no picture");
+		return {
+			durationMs,
+			width: media.videoWidth,
+			height: media.videoHeight,
+		};
+	} finally {
+		media.removeAttribute("src");
+		media.load();
 	}
 }
 
@@ -84,9 +173,7 @@ function discard(chatID: string, { abort, id, preview }: LiveUpload) {
 export function useUploads(chatID: string) {
 	const [uploads, setUploads] = useState<Upload[]>([]);
 	const [rejected, setRejected] = useState<string[]>([]);
-	const live = useRef(
-		new Map<string, LiveUpload>(),
-	);
+	const live = useRef(new Map<string, LiveUpload>());
 
 	const drop = (key: string) => {
 		const entry = live.current.get(key);
@@ -111,16 +198,18 @@ export function useUploads(chatID: string) {
 		const entry: LiveUpload = { abort: new AbortController() };
 		live.current.set(key, entry);
 		try {
-			const image = await readImage(file);
-			if (image) {
-				entry.preview = image.url;
+			const { url, ...media }: Partial<Media> =
+				(await readMedia(file)) ?? {};
+			if (url) {
+				entry.preview = url;
 				if (entry.abort.signal.aborted) return discard(chatID, entry);
-				patch(key, { preview: image.url });
+				const isImage = media.durationMs === undefined;
+				if (isImage) patch(key, { preview: url });
 			}
 			const attachment = await inTurn(() =>
 				uploadFile(chatID, file, {
 					signal: entry.abort.signal,
-					image,
+					media,
 					onProgress: (progress) => patch(key, { progress }),
 				}),
 			);

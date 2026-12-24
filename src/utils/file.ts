@@ -13,6 +13,18 @@ export function formatFileSize(bytes: number) {
 	return `${text} ${UNITS[unit]}`;
 }
 
+/** 5 s is 0:05, an hour is 1:00:00. */
+export function formatDuration(seconds: number) {
+	const total = Math.floor(seconds);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	const [h, m, s] = [
+		Math.floor(total / 3600),
+		Math.floor(total / 60) % 60,
+		total % 60,
+	];
+	return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
 /** The extension without the dot, or an empty string. */
 export function fileExtension(name: string) {
 	const dot = name.lastIndexOf(".");
