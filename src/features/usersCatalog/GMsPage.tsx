@@ -210,7 +210,12 @@ export function UsersList({ isLoading, isError, items, view }: UsersListProps) {
 			}
 		>
 			{items.map((user) => (
-				<UserCard key={user.id} profileData={user} view={view} />
+				<UserCard
+					key={user.id}
+					profileData={user}
+					view={view}
+					className="max-w-3xs"
+				/>
 			))}
 		</div>
 	);

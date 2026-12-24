@@ -16,6 +16,7 @@ import useAuth from "../../../features/auth/useAuth";
 export type userCardProps = {
 	profileData: IUserCard;
 	view: "card" | "table";
+	className?: string;
 };
 
 const userCardVariants = cva(
@@ -23,19 +24,29 @@ const userCardVariants = cva(
 	{
 		variants: {
 			view: {
-				card: "max-w-3xs w-full p-6 flex flex-col items-center text-center gap-3",
+				card: "w-full p-6 flex flex-col items-center text-center gap-3",
 				table: "w-full px-6 py-4 flex flex-row items-center gap-6",
 			},
 		},
 	},
 );
 
-export default function UserCard({ profileData, view }: userCardProps) {
+export default function UserCard({
+	profileData,
+	view,
+	className,
+}: userCardProps) {
 	const { user } = useAuth();
 	const isViewer = user?.id === profileData.id;
 	if (view === "table")
 		return <TableCard profileData={profileData} isViewer={isViewer} />;
-	return <GridCard profileData={profileData} isViewer={isViewer} />;
+	return (
+		<GridCard
+			profileData={profileData}
+			isViewer={isViewer}
+			className={className}
+		/>
+	);
 }
 
 function TableCard({
@@ -105,12 +116,14 @@ function TableCard({
 function GridCard({
 	profileData,
 	isViewer,
+	className,
 }: {
 	profileData: IUserCard;
 	isViewer: boolean;
+	className?: string;
 }) {
 	return (
-		<div className={userCardVariants({ view: "card" })}>
+		<div className={userCardVariants({ view: "card", className })}>
 			<Link
 				to={`/users/${profileData.username}`}
 				className="absolute inset-0 z-0"

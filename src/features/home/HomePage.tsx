@@ -243,12 +243,15 @@ function RowSection({
 	to,
 	isLoading,
 	isEmpty,
+	minCardWidth,
 	children,
 }: {
 	title: string;
 	to: string;
 	isLoading: boolean;
 	isEmpty: boolean;
+	/** Column count follows from this and the row width, not from the items. */
+	minCardWidth: string;
 	children: ReactNode;
 }) {
 	return (
@@ -269,7 +272,14 @@ function RowSection({
 			) : isEmpty ? (
 				<EmptyState text="Пока пусто" />
 			) : (
-				<div className="flex flex-wrap gap-4">{children}</div>
+				<div
+					className="grid gap-4"
+					style={{
+						gridTemplateColumns: `repeat(auto-fill, minmax(min(${minCardWidth}, 100%), 1fr))`,
+					}}
+				>
+					{children}
+				</div>
 			)}
 		</section>
 	);
@@ -287,6 +297,7 @@ function ClosestSessionsRow() {
 	return (
 		<RowSection
 			title="Ближайшие сессии"
+			minCardWidth="18rem"
 			to="/sessions"
 			isLoading={isLoading}
 			isEmpty={items.length === 0}
@@ -302,7 +313,7 @@ function ClosestSessionsRow() {
 			<ViewAllCard
 				to="/sessions"
 				label="Все сессии"
-				className="aspect-9/12 min-w-2xs"
+				className="aspect-9/12"
 			/>
 		</RowSection>
 	);
@@ -320,6 +331,7 @@ function TopGMsRow() {
 	return (
 		<RowSection
 			title="Лучшие мастера"
+			minCardWidth="14rem"
 			to="/game-masters"
 			isLoading={isLoading}
 			isEmpty={items.length === 0}
@@ -330,7 +342,7 @@ function TopGMsRow() {
 			<ViewAllCard
 				to="/game-masters"
 				label="Все мастера"
-				className="max-w-3xs w-full min-h-72"
+				className="min-h-72"
 			/>
 		</RowSection>
 	);
