@@ -30,7 +30,7 @@ import {
 } from "../../../types/session";
 import { SortOrder } from "../../../types/query";
 import type { ISystem, IUserBrief } from "../../../types/userCard";
-import { formatDateWeekday } from "../../../utils/dateFormats";
+import { dayStart, formatDateWeekday } from "../../../utils/dateFormats";
 import { type Option, options } from "../../../utils/options";
 import { FORMAT_OPTIONS, TYPE_OPTIONS } from "../../../utils/words";
 import { SessionScope, SessionSortBy, StatusFilter } from "../api";
@@ -276,7 +276,7 @@ export default function SessionsPage() {
 	} = useSessionsQuery({
 		scope: SessionScope.Catalog,
 		status: StatusFilter.Public,
-		limit: 3,
+		limit: 20,
 		search: search || undefined,
 		format: format ?? undefined,
 		type: type ?? undefined,
@@ -285,8 +285,8 @@ export default function SessionsPage() {
 		freeSeats: hasFreeSeats ? 1 : parseInt(freeSeats) || undefined,
 		priceMin: isFree ? 0 : parseInt(priceMin, 10) || undefined,
 		priceMax: isFree ? 0 : parseInt(priceMax, 10) || undefined,
-		dateFrom: dateFrom || undefined,
-		dateTo: dateTo || undefined,
+		dateFrom: dayStart(dateFrom),
+		dateTo: dayStart(dateTo, 1), // exclusive on the backend
 		sort,
 		order: sortOrder,
 	});

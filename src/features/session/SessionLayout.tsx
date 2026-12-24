@@ -12,7 +12,6 @@ import { AccessLevel, roleFor, SessionRelation, SessionRole } from "./access";
 import { useFetchSessionQuery } from "./queries";
 import {
 	SessionAvailability,
-	SessionType,
 	type IPlayer,
 	type SessionResponse,
 } from "../../types/session";
@@ -69,7 +68,8 @@ const TABS: TabDef[] = [
 		label: "Кампейн",
 		icon: "history_2",
 		minAccess: AccessLevel.View,
-		available: (s) => s.session.type === SessionType.Campaign,
+		// The ref is absent when the campaign is private to this viewer.
+		available: (s) => s.campaign != null,
 	},
 	{
 		to: "applications",
@@ -280,24 +280,36 @@ function ParticipantCard({
 	gm = false,
 }: {
 	player?: IPlayer;
-	brief: IUserBrief;
+	/** Missing when profile-service could not be reached. */
+	brief?: IUserBrief;
 	isViewer: boolean;
 	gm?: boolean;
 }) {
 	const { role } = useSessionRole();
 	return (
 		<div className="rounded-xl border border-(--border) bg-(--bg-card) p-3 h-16 flex items-center gap-3">
-			<AvatarImage src={brief.avatarUrl} alt={brief.username} size="sm" />
+			<AvatarImage
+				src={brief?.avatarUrl}
+				alt={brief?.username ?? "?"}
+				size="sm"
+			/>
 			<div className="flex-1 flex flex-col min-w-0">
-				<Link
-					className="text-(--text-primary) flex gap-1 items-end"
-					to={`/users/${brief.username}`}
-				>
-					<span className="hover:underline truncate">
-						{brief.displayName}
+				{brief ? (
+					<Link
+						className="text-(--text-primary) flex gap-1 items-end"
+						to={`/users/${brief.username}`}
+					>
+						<span className="hover:underline truncate">
+							{brief.displayName}
+						</span>
+						{gm && <GMBadge />}
+					</Link>
+				) : (
+					<span className="text-(--text-secondary) flex gap-1 items-end">
+						неизвестный
+						{gm && <GMBadge />}
 					</span>
-					{gm && <GMBadge />}
-				</Link>
+				)}
 				{!gm && player?.character && (
 					<span className="text-(--text-secondary) text-sm truncate">
 						{[
@@ -309,7 +321,7 @@ function ParticipantCard({
 							.join(" · ")}
 					</span>
 				)}
-				{gm && (
+				{gm && brief && (
 					<span className="text-(--text-secondary) text-sm truncate">
 						<Rating rating={brief.rating} />
 						<TextSeparator />

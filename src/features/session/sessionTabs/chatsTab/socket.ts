@@ -147,12 +147,14 @@ function handleEnvelope(
 			);
 			return;
 		case ChatEventType.Read:
-		case ChatEventType.Delete:
+			return; // read receipts are not shown yet
+		case ChatEventType.Delete: {
 			const { messageId } = envelope.payload as { messageId: string };
 			removeMessage(queryClient, chatID, messageId);
 			removePinnedMessage(queryClient, chatID, messageId);
 			markRepliesDeleted(queryClient, chatID, messageId);
 			return;
+		}
 	}
 }
 
@@ -415,15 +417,15 @@ export function useComposerSend(chatID: string) {
 		(message: ChatMessage) => {
 			const optimisticPin: PinnedMessage = {
 				messageId: message.id,
-				pinned_by: user?.id ?? "",
-				pinned_at: new Date().toISOString(),
+				pinnedBy: user?.id ?? "",
+				pinnedAt: new Date().toISOString(),
 				order_index: 0,
 			};
 			upsertPinnedMessage(queryClient, chatID, optimisticPin);
 
 			if (status === ConnectionStatus.Open) {
 				const delivered = sendPinViaSocket(message.id);
-				if (delivered) return; // server echoes a Pin envelope with the real pinned_by/pinned_at/order_index
+				if (delivered) return; // server echoes a Pin envelope with the real pinnedBy/pinnedAt/order_index
 			}
 
 			pinMutation.mutate(message.id, {
@@ -560,7 +562,7 @@ function upsertPinnedMessage(
 						p.messageId === pinned.messageId ? pinned : p,
 					)
 				: [pinned, ...existing];
-			return next.sort((a, b) => a.order_index - b.order_index);
+			return next.sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
 		},
 	);
 }

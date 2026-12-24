@@ -32,6 +32,7 @@ import MySessionsLayout, {
 } from "./features/session/ownLists/MySessions";
 import { SessionScope } from "./features/session/api";
 import { CampaignTab } from "./features/session/sessionTabs/CampaignTab";
+import EmptyState from "./components/ui/EmptyState";
 import { ChatTab } from "./features/session/sessionTabs/chatsTab/ChatsTab";
 
 function App() {
@@ -100,6 +101,10 @@ function App() {
 						<Route path="cancelled" element={<CancelledTab />} />
 					</Route>
 				</Route>
+				<Route
+					path="*"
+					element={<EmptyState text="Страница не найдена" />}
+				/>
 			</Route>
 		</Routes>
 	);

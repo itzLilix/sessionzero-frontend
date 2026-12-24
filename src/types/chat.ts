@@ -1,6 +1,6 @@
 export const ChatKind = {
 	General: "general",
-	DM: "dm",
+	Direct: "direct",
 	Group: "group",
 } as const;
 
@@ -100,7 +100,7 @@ export type ChatPermissions = {
 
 export type PinnedMessage = {
 	messageId: string;
-	pinned_by: string;
-	pinned_at: string;
-	order_index: number;
+	pinnedBy: string;
+	pinnedAt: string;
+	order_index?: number;
 };

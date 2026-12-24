@@ -35,6 +35,6 @@ export type CampaignSessionTie = {
 	sessionId: string;
 	orderIndex: number;
 	cachedTitle: string;
-	cachedScheduledAt: string;
+	cachedScheduledAt?: string;
 	briefDescription: string;
 };

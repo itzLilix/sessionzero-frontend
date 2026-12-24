@@ -41,9 +41,11 @@ export function useUpdateProfileMutation() {
 
 			await Promise.all(calls);
 		},
-		onSettled: () => {
-			qc.invalidateQueries({ queryKey: authKeys.me });
-			qc.invalidateQueries({ queryKey: profileKeys.all });
-		},
+		// Awaited so the form resets onto the saved values, not the old ones.
+		onSettled: () =>
+			Promise.all([
+				qc.invalidateQueries({ queryKey: authKeys.me }),
+				qc.invalidateQueries({ queryKey: profileKeys.all }),
+			]),
 	});
 }

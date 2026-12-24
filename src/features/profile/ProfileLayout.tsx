@@ -49,7 +49,9 @@ export default function ProfileLayout() {
 			<Loading className="absolute top-1/2 left-1/2 transform -translate-1/2 -translate-y-1/2" />
 		);
 
-	const isOwner = user?.id === profile?.id && profile !== null;
+	if (!profile) return <EmptyState text="Пользователь не найден" />;
+
+	const isOwner = user?.id === profile.id;
 
 	return (
 		<main className="flex-1  max-w-960 w-full mx-auto p-4 flex flex-col gap-6">

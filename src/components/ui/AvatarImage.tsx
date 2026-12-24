@@ -27,7 +27,7 @@ export default function AvatarImage({
 				<div
 					className={`${sizeClasses[size]} rounded-full bg-(--accent) flex items-center justify-center select-none`}
 				>
-					{alt !== undefined ? (
+					{alt ? (
 						alt[0].toUpperCase()
 					) : (
 						<Icon name="person"></Icon>

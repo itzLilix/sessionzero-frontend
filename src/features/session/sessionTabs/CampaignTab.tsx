@@ -5,6 +5,7 @@ import {
 	useSaveCampaignMutation,
 } from "../queries";
 import ListLoading from "../../../components/ui/ListLoading";
+import EmptyState from "../../../components/ui/EmptyState";
 import { useMemo, useState, type ReactNode } from "react";
 import { Controller, useForm, type Control } from "react-hook-form";
 import { formatDate } from "../../../utils/dateFormats";
@@ -234,6 +235,9 @@ export function CampaignTab() {
 	if (isLoading) {
 		return <ListLoading />;
 	}
+	if (!data) {
+		return <EmptyState text="Кампейн недоступен" />;
+	}
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -249,7 +253,7 @@ export function CampaignTab() {
 										className="font-display text-2xl text-(--text-primary)"
 										value={field.value}
 										onChange={field.onChange}
-										maxLength={120}
+										maxLength={100}
 										placeholder="Название кампейна"
 									/>
 								)}
@@ -302,12 +306,12 @@ export function CampaignTab() {
 								<span>
 									{
 										CAMPAIGN_AVAILABILITY_LABEL[
-											data!.availability
+											data.availability
 										]
 									}
 								</span>
 								{", "}
-								<CampaignStatusBadge status={data!.status} />
+								<CampaignStatusBadge status={data.status} />
 							</>
 						)}
 					</span>

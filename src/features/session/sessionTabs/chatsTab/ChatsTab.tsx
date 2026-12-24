@@ -35,7 +35,6 @@ import useAuth from "../../../auth/AuthProvider";
 import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
 import CreateGroupChatModal, {
-	type CreateGroupChatData,
 } from "./CreateChatModal";
 import CloseButton from "../../../../components/ui/CloseButton";
 import { useInView } from "react-intersection-observer";
@@ -64,6 +63,33 @@ function useCurrentChatId(): string {
 
 function displayNameOf(users: Record<string, IUserBrief>, id: string): string {
 	return users[id]?.displayName ?? "неизвестный";
+}
+
+/** `users` covers this session only, while a campaign chat also carries
+ * messages from players of its other sessions. */
+function AuthorName({
+	users,
+	id,
+}: {
+	users: Record<string, IUserBrief>;
+	id: string;
+}) {
+	const user = users[id];
+	if (!user) {
+		return (
+			<span className="text-(--text-secondary) font-bold">
+				{displayNameOf(users, id)}
+			</span>
+		);
+	}
+	return (
+		<Link
+			className="text-(--text-primary) font-bold hover:underline"
+			to={"/users/" + user.username}
+		>
+			{displayNameOf(users, id)}
+		</Link>
+	);
 }
 
 function formatMessageTime(iso: string): string {
@@ -135,9 +161,7 @@ function ChatList({
 	const { users, currentUserId } = useChatData();
 	const [createOpen, setCreateOpen] = useState(false);
 
-	const handleCreate = (data: CreateGroupChatData) => {
-		console.log(data);
-
+	const handleCreate = () => {
 		// TODO: call create-group-chat API
 		// await createGroupChat(data);
 
@@ -213,7 +237,7 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 			</p>
 		);
 	}
-	const isDirect = chat.kind === ChatKind.DM;
+	const isDirect = chat.kind === ChatKind.Direct;
 	const sender =
 		last.senderId === currentUserId
 			? "Вы"
@@ -533,12 +557,7 @@ function MessageRow({
 			</div>
 			<div className="flex flex-col gap-1 w-full">
 				<p className="text-base flex items-baseline gap-2 flex-wrap">
-					<Link
-						className="text-(--text-primary) font-bold hover:underline"
-						to={"/users/" + users[message.senderId].username}
-					>
-						{displayNameOf(users, message.senderId)}
-					</Link>
+					<AuthorName users={users} id={message.senderId} />
 					<span className="text-(--text-muted) text-sm">
 						{formatMessageTime(message.createdAt)}
 					</span>
@@ -1115,22 +1134,17 @@ function PinnedListPanel({
 						>
 							<div className="shrink-0">
 								<AvatarImage
-									src={users[m.senderId].avatarUrl}
-									alt={users[m.senderId].username ?? "?"}
+									src={users[m.senderId]?.avatarUrl}
+									alt={users[m.senderId]?.username ?? "?"}
 									size="md"
 								/>
 							</div>
 							<div className="flex flex-col gap-1 w-full">
 								<p className="text-base flex items-baseline gap-2 flex-wrap">
-									<Link
-										className="text-(--text-primary) font-bold hover:underline"
-										to={
-											"/users/" +
-											users[m.senderId].username
-										}
-									>
-										{displayNameOf(users, m.senderId)}
-									</Link>
+									<AuthorName
+										users={users}
+										id={m.senderId}
+									/>
 									<span className="text-(--text-muted) text-sm">
 										{formatMessageTime(m.createdAt)}
 									</span>

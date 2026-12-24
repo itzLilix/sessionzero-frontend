@@ -75,6 +75,15 @@ export function dateKey(iso: string | undefined): string {
 	return `${y}-${m}-${d}`;
 }
 
+/** Local midnight of a "YYYY-MM-DD" day, shifted by `addDays`, as ISO. */
+export function dayStart(day: string, addDays = 0): string | undefined {
+	if (!day) return undefined;
+	const date = new Date(`${day}T00:00:00`);
+	if (isNaN(date.getTime())) return undefined;
+	date.setDate(date.getDate() + addDays);
+	return date.toISOString();
+}
+
 export function combineDateTime(
 	date: string | undefined,
 	time: string | undefined,

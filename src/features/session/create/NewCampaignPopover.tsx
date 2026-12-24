@@ -29,7 +29,7 @@ type NewCampaignPopoverProps = {
 
 const titleRules = {
 	required: "Название обязательно",
-	maxLength: { value: 120, message: "Максимум 120 символов" },
+	maxLength: { value: 100, message: "Максимум 100 символов" },
 };
 
 const AVAILABILITY_OPTIONS = options([
@@ -97,7 +97,7 @@ export default function NewCampaignPopover({
 								{...field}
 								type="text"
 								className="w-full"
-								maxLength={120}
+								maxLength={100}
 								autoFocus
 							/>
 						)}

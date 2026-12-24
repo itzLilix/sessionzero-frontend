@@ -27,6 +27,7 @@ import { useUpdateProfileMutation, type UpdateProfileInput } from "./queries";
 import { detectPlatform } from "../socials/platforms";
 import genericIcon from "../../assets/socials/generic.png";
 import useAuth from "../auth/AuthProvider";
+import { mapError } from "../../api/mapError";
 
 type FormInput = UpdateProfileInput & {
 	avatar: File | null;
@@ -108,13 +109,10 @@ export default function ProfileSettings() {
 					? null
 					: "unchanged";
 
-		updateProfile.mutate({
-			patch,
-			avatar: avatarIntent,
-			banner: bannerIntent,
-		});
-
-		reset();
+		updateProfile.mutate(
+			{ patch, avatar: avatarIntent, banner: bannerIntent },
+			{ onSuccess: () => reset() },
+		);
 	};
 
 	return (
@@ -214,6 +212,12 @@ export default function ProfileSettings() {
 					/>
 				</div>
 			</LabeledInput>
+			{updateProfile.isError && (
+				<p className="text-sm text-(--error) text-center">
+					Не удалось сохранить изменения:{" "}
+					{mapError(updateProfile.error).message}
+				</p>
+			)}
 			<nav className="flex gap-3 sticky bottom-0 justify-end bg-(--bg-card) pt-4 pb-6 transform translate-y-6 border-t border-(--border)">
 				<Button
 					type="reset"

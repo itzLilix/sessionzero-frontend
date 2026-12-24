@@ -38,7 +38,7 @@ export const sessionFormDefaults: SessionFormValues = {
 export const titleRules = {
 	required: "Название обязательно",
 	minLength: { value: 3, message: "Минимум 3 символа" },
-	maxLength: { value: 255, message: "Максимум 255 символов" },
+	maxLength: { value: 100, message: "Максимум 100 символов" },
 };
 
 export const descriptionRules = {

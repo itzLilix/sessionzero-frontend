@@ -14,6 +14,7 @@ import {
 import { useAuthModal } from "../../../features/auth/authModalStore";
 import { formatDatetime } from "../../../utils/dateFormats";
 import { useJoinSessionMutation } from "../../../features/session/queries";
+import zeroCard from "../../../assets/zero-card.svg";
 import useAuth from "../../../features/auth/AuthProvider";
 
 const DEFAULT_BADGE_COLOR = "var(--border)";
@@ -58,7 +59,7 @@ export default function SessionCard({
 				/>
 			) : (
 				<img
-					src={"src/assets/zero-card.svg"}
+					src={zeroCard}
 					alt=""
 					aria-hidden
 					className="absolute inset-0 w-1/3 object-contain opacity-50 top-1/8 left-1/2 transform -translate-x-1/2"
@@ -233,7 +234,6 @@ export function ApplyButton({
 					return;
 				}
 
-				console.log("click");
 				join.mutate(sessionId);
 			}}
 		>

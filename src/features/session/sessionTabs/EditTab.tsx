@@ -115,10 +115,16 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 		if (systemId && systemId !== session.system?.id)
 			patch.systemId = systemId;
 
-		const address =
-			v.format === SessionFormat.Offline ? v.location.trim() : "";
-		if (address !== (session.location?.address ?? ""))
-			patch.address = address;
+		// The backend clears the location itself when a session goes online, and
+		// requires one when it goes offline.
+		if (v.format === SessionFormat.Offline) {
+			const address = v.location.trim();
+			if (
+				address !== (session.location?.address ?? "") ||
+				(address && patch.format)
+			)
+				patch.location = { address, lat: 0, lng: 0 };
+		}
 
 		const iso = combineDateTime(v.scheduledAt, v.startTime);
 		if (

@@ -82,14 +82,12 @@ export async function createSession(
 export type UpdateSessionPayload = {
 	title?: string;
 	description?: string;
-	address?: string;
+	location?: ILocation;
 	format?: SessionFormat;
 	availability?: SessionAvailability;
 	systemId?: string;
 	scheduledAt?: string;
 	durationHours?: number;
-	lat?: number;
-	lng?: number;
 	maxSeats?: number;
 	price?: number;
 };
