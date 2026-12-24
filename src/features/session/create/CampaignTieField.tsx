@@ -19,6 +19,8 @@ type CampaignTieFieldProps = {
 	onCampaignCreated: (data: CreateCampaignInput) => Promise<void>;
 	onDraftDirtyChange?: (dirty: boolean) => void;
 	onEndReached?: () => void;
+	/** Shown under the chosen campaign. */
+	children?: React.ReactNode;
 };
 
 export default function CampaignTieField({
@@ -30,6 +32,7 @@ export default function CampaignTieField({
 	onCampaignCreated,
 	onDraftDirtyChange,
 	onEndReached,
+	children,
 }: CampaignTieFieldProps) {
 	return (
 		<TextField title="Кампейн" isShrinkable={false}>
@@ -87,6 +90,7 @@ export default function CampaignTieField({
 						</p>
 					</div>
 				)}
+				{children}
 			</LabeledInput>
 		</TextField>
 	);

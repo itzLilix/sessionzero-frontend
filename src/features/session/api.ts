@@ -278,6 +278,8 @@ export type TieSessionQuery = {
 	sessionId: string;
 	orderIndex?: number;
 	briefDescription?: string;
+	/** Brings the session's group and direct chats along instead of archiving. */
+	carryChats?: boolean;
 };
 
 export async function tieSession(campaignId: string, payload: TieSessionQuery) {

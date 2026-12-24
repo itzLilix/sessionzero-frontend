@@ -4,6 +4,7 @@ import {
 	NavLink,
 	Outlet,
 	useLocation,
+	useNavigate,
 	useParams,
 } from "react-router-dom";
 import clsx from "clsx";
@@ -28,6 +29,8 @@ import { pluralPartiy } from "../../utils/words";
 import EmptyState from "../../components/ui/EmptyState";
 import ListLoading from "../../components/ui/ListLoading";
 import useAuth from "../auth/useAuth";
+import { showError } from "../../components/ui/toast/toastStore";
+import { useOpenDirectMutation } from "./sessionTabs/chatsTab/queries";
 
 type TabDef = {
 	to: string;
@@ -286,7 +289,10 @@ function ParticipantCard({
 	isViewer: boolean;
 	gm?: boolean;
 }) {
-	const { role } = useSessionRole();
+	const { role, sessionData } = useSessionRole();
+	const navigate = useNavigate();
+	const sessionId = sessionData.session.id;
+	const openDirect = useOpenDirectMutation(sessionId);
 	return (
 		<div className="rounded-xl border border-(--border) bg-(--bg-card) p-3 h-16 flex items-center gap-3">
 			<AvatarImage
@@ -331,8 +337,23 @@ function ParticipantCard({
 					</span>
 				)}
 			</div>
-			{role.isParticipant() && !isViewer && (
-				<Icon name="chat" className="text-(--accent)!" />
+			{role.isParticipant() && !isViewer && brief && (
+				<button
+					type="button"
+					title="Личный чат"
+					aria-label={`Личный чат: ${brief.displayName}`}
+					disabled={openDirect.isPending}
+					onClick={() =>
+						openDirect.mutate(brief.id, {
+							onSuccess: (chat) =>
+								navigate(`/sessions/${sessionId}/chat?c=${chat.id}`),
+							onError: showError,
+						})
+					}
+					className="flex items-center text-(--accent) hover:text-(--accent-hover) transition-colors cursor-pointer disabled:opacity-40"
+				>
+					<Icon name="chat" />
+				</button>
 			)}
 		</div>
 	);

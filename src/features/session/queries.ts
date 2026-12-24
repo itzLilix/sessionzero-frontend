@@ -255,7 +255,11 @@ export function useSaveSessionMutation() {
 			gmUsername: string;
 			patch?: UpdateSessionPayload;
 			status?: SessionStatus;
-			campaignChange?: { from: string | null; to: string | null };
+			campaignChange?: {
+				from: string | null;
+				to: string | null;
+				carryChats: boolean;
+			};
 		}) => {
 			if (input.patch && Object.keys(input.patch).length > 0) {
 				await updateSession(input.sessionId, input.patch);
@@ -269,7 +273,10 @@ export function useSaveSessionMutation() {
 					await untieSession(change.from, input.sessionId);
 				}
 				if (change.to) {
-					await tieSession(change.to, { sessionId: input.sessionId });
+					await tieSession(change.to, {
+						sessionId: input.sessionId,
+						carryChats: change.carryChats,
+					});
 				}
 			}
 		},

@@ -7,32 +7,34 @@ import Button from "../../../../components/ui/Button";
 import Input from "../../../../components/ui/inputs/Input";
 import { LabeledInput } from "../../../../components/ui/inputs/InputLabel";
 import CloseButton from "../../../../components/ui/CloseButton";
+import { errorText } from "../../../../api/mapError";
+import type { ChatSummary } from "../../../../types/chat";
+import { LIMITS } from "../../../../utils/formRules";
+import ImageUploader from "../../../settings/ImageUploader";
+import { useSessionRole } from "../../SessionContext";
+import { useCreateGroupMutation, useOpenDirectMutation } from "./queries";
 
-export type CreateGroupChatData = {
-	memberIds: string[];
-	title?: string;
-	image?: File;
-};
-
-export default function CreateGroupChatModal({
-	users,
-	currentUserId,
+/** Starts a group or, with a single person picked, a direct chat. */
+export default function CreateChatModal({
+	people,
 	onClose,
-	onCreate,
+	onCreated,
 }: {
-	users: Record<string, IUserBrief>;
-	currentUserId?: string;
+	/** Everyone who can be added, without the current user. */
+	people: IUserBrief[];
 	onClose: () => void;
-	onCreate: (data: CreateGroupChatData) => void;
+	onCreated: (chat: ChatSummary) => void;
 }) {
+	const sessionId = useSessionRole().sessionData.session.id;
+	const createGroup = useCreateGroupMutation(sessionId);
+	const openDirect = useOpenDirectMutation(sessionId);
+	const pending = createGroup.isPending || openDirect.isPending;
+	const [error, setError] = useState<string | null>(null);
+
 	const [step, setStep] = useState<1 | 2>(1);
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
 	const [title, setTitle] = useState("");
-	const [image, setImage] = useState<File | undefined>();
-
-	const availableUsers = Object.values(users).filter(
-		(user) => user.id !== currentUserId,
-	);
+	const [image, setImage] = useState<File | null>(null);
 
 	const toggleUser = (id: string) => {
 		setSelectedIds((prev) =>
@@ -42,16 +44,36 @@ export default function CreateGroupChatModal({
 
 	const fallbackTitle = selectedIds
 		.slice(0, 2)
-		.map((id) => users[id]?.displayName)
+		.map((id) => people.find((p) => p.id === id)?.displayName)
 		.filter(Boolean)
-		.join(", ");
+		.join(", ")
+		.slice(0, LIMITS.chatTitle.max);
 
-	const handleCreate = () => {
-		onCreate({
-			memberIds: selectedIds,
-			title: title.trim() || undefined,
-			image,
-		});
+	const report = {
+		onSuccess: onCreated,
+		onError: (e: Error) => setError(errorText(e)),
+	};
+
+	const handleCreateGroup = () => {
+		setError(null);
+		createGroup.mutate(
+			{
+				memberIds: selectedIds,
+				title: title.trim() || fallbackTitle,
+				picture: image ?? undefined,
+			},
+			report,
+		);
+	};
+
+	const handleOpenDirect = () => {
+		setError(null);
+		openDirect.mutate(selectedIds[0], report);
+	};
+
+	const goTo = (next: 1 | 2) => {
+		setError(null);
+		setStep(next);
 	};
 
 	return (
@@ -66,12 +88,8 @@ export default function CreateGroupChatModal({
 				<header className="flex items-center justify-between border-b border-(--border) px-5 py-4">
 					<div>
 						<h2 className="text-2xl font-display text-(--text-primary)">
-							Создать групповой чат
+							{step === 1 ? "Новый чат" : "Новая группа"}
 						</h2>
-
-						<p className="text-sm text-(--text-secondary)">
-							Шаг {step} из 2
-						</p>
 					</div>
 
 					<CloseButton onClose={onClose} />
@@ -80,12 +98,14 @@ export default function CreateGroupChatModal({
 				{/* Step 1 */}
 				{step === 1 && (
 					<div className="p-4">
-						{/* <p className="mb-3 text-sm text-(--text-secondary)">
-							Выберите участников
-						</p> */}
 						<LabeledInput label="Выберите участников">
 							<div className="max-h-80 overflow-y-auto flex flex-col gap-1 py-3">
-								{availableUsers.map((user) => {
+								{people.length === 0 && (
+									<p className="text-(--text-secondary)">
+										Пока некого пригласить
+									</p>
+								)}
+								{people.map((user) => {
 									const selected = selectedIds.includes(
 										user.id,
 									);
@@ -133,13 +153,19 @@ export default function CreateGroupChatModal({
 							</div>
 						</LabeledInput>
 
-						<div className="mt-5 flex justify-end">
+						<div className="mt-5 flex justify-end gap-3">
 							<Button
-								disabled={selectedIds.length === 0}
-								onClick={() => setStep(2)}
+								disabled={selectedIds.length !== 1 || pending}
+								onClick={handleOpenDirect}
+							>
+								Личный чат
+							</Button>
+							<Button
+								disabled={selectedIds.length === 0 || pending}
+								onClick={() => goTo(2)}
 								variant={"primary"}
 							>
-								Далее
+								Создать группу
 							</Button>
 						</div>
 					</div>
@@ -149,62 +175,50 @@ export default function CreateGroupChatModal({
 				{step === 2 && (
 					<div className="p-5">
 						<div className="flex flex-col items-center gap-4">
-							<label className="group relative cursor-pointer">
-								<div className="w-24 h-24 rounded-full overflow-hidden border border-(--border) bg-(--bg-elevated) flex items-center justify-center">
-									{image ? (
-										<img
-											src={URL.createObjectURL(image)}
-											alt=""
-											className="w-full h-full object-cover"
-										/>
-									) : (
-										<Icon
-											name="groups"
-											className="text-4xl! text-(--text-muted)"
-										/>
-									)}
-								</div>
-
-								<div className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-									<Icon
-										name="photo_camera"
-										className="text-white text-2xl!"
-									/>
-								</div>
-
-								<Input
-									type="file"
-									accept="image/*"
-									className="hidden"
-									onChange={(e) =>
-										setImage(e.target.files?.[0])
-									}
-								/>
-							</label>
+							<ImageUploader
+								file={image}
+								onChange={setImage}
+								variant="avatar"
+								placeholderIcon="groups"
+								compact
+							/>
 
 							<div className="w-full">
 								<LabeledInput label="Название">
 									<Input
 										value={title}
 										onChange={(e) =>
-											setTitle(
-												e.target.value || fallbackTitle,
-											)
+											setTitle(e.target.value)
 										}
 										placeholder={fallbackTitle}
+										maxLength={LIMITS.chatTitle.max}
 									/>
 								</LabeledInput>
 							</div>
 						</div>
 
 						<div className="mt-6 flex justify-between">
-							<Button onClick={() => setStep(1)}>Назад</Button>
+							<Button onClick={() => goTo(1)} disabled={pending}>
+								Назад
+							</Button>
 
-							<Button onClick={handleCreate} variant={"primary"}>
-								Создать
+							<Button
+								onClick={handleCreateGroup}
+								variant={"primary"}
+								disabled={pending}
+							>
+								{createGroup.isPending
+									? "Создание..."
+									: "Создать"}
 							</Button>
 						</div>
 					</div>
+				)}
+
+				{error && (
+					<p className="px-5 pb-4 text-center text-sm text-(--error)">
+						{error}
+					</p>
 				)}
 			</div>
 		</div>

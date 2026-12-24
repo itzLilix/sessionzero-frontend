@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import {
 	useQueryClient,
 	type InfiniteData,
 	type QueryClient,
 } from "@tanstack/react-query";
-import { refreshTokens, sessionApi } from "../../../../api/axios";
+import {
+	ConnectionStatus,
+	useReconnectingSocket,
+} from "../../../../api/useReconnectingSocket";
 import {
 	ChatsListKey,
 	MessagesKey,
@@ -23,21 +26,9 @@ import type {
 	ReplySnippet,
 } from "../../../../types/chat";
 
-const RECONNECT_BASE_DELAY_MS = 1000;
-const RECONNECT_MAX_DELAY_MS = 15000;
 const SEND_TIMEOUT_MS = 5000;
-const REFRESH_RETRY_DELAY_MS = 300;
 // chatws.CloseAccessRevoked on the backend.
 const ACCESS_REVOKED_CLOSE_CODE = 4403;
-
-const ConnectionStatus = {
-	Connecting: "connecting",
-	Open: "open",
-	Closed: "closed",
-} as const;
-
-type ConnectionStatus =
-	(typeof ConnectionStatus)[keyof typeof ConnectionStatus];
 
 const ChatEventType = {
 	Message: "message",
@@ -67,13 +58,6 @@ interface OutgoingAction {
 	mentionedUserIds?: string[];
 	clientNonce?: string;
 	messageId?: string;
-}
-
-function wsBaseURL(): string {
-	const httpBase = sessionApi.defaults.baseURL ?? window.location.origin;
-	const url = new URL(httpBase, window.location.origin);
-	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-	return url.toString().replace(/\/+$/, "");
 }
 
 function upsertMessage(
@@ -161,106 +145,27 @@ function handleEnvelope(
 	}
 }
 
-/** Owns the raw websocket connection for one chat: connect, reconnect
- * with backoff, route incoming events into the query cache, expose typed
- * senders for each wire action. */
+/** The connection to one chat: routes incoming events into the query cache and
+ * exposes typed senders for each wire action. */
 export function useChatSocket(chatID: string) {
 	const queryClient = useQueryClient();
-	const [status, setStatus] = useState<ConnectionStatus>(
-		ConnectionStatus.Connecting,
-	);
-	const wsRef = useRef<WebSocket | null>(null);
-	const reconnectAttempt = useRef(0);
-	const reconnectTimer = useRef<number | undefined>(undefined);
-	const closedByUs = useRef(false);
-	const refreshedThisCycle = useRef(false);
-
-	useEffect(() => {
-		closedByUs.current = false;
-		reconnectAttempt.current = 0;
-
-		async function connect() {
-			setStatus(ConnectionStatus.Connecting);
-
-			let reachedOpen = false;
-			const ws = new WebSocket(`${wsBaseURL()}/ws/chats/${chatID}`);
-			wsRef.current = ws;
-
-			ws.onopen = () => {
-				reachedOpen = true;
-				reconnectAttempt.current = 0;
-				refreshedThisCycle.current = false;
-				setStatus(ConnectionStatus.Open);
-			};
-
-			ws.onmessage = (event) => {
-				let envelope: WireEnvelope;
-				try {
-					envelope = JSON.parse(event.data);
-				} catch {
-					return;
-				}
-				handleEnvelope(queryClient, chatID, envelope);
-			};
-
-			ws.onclose = (event) => {
-				setStatus(ConnectionStatus.Closed);
-				if (closedByUs.current) return;
-
+	const { status, send: sendRaw } = useReconnectingSocket(
+		`/ws/chats/${chatID}`,
+		{
+			onMessage: (message) =>
+				handleEnvelope(queryClient, chatID, message as WireEnvelope),
+			onClose: (code) => {
+				if (code !== ACCESS_REVOKED_CLOSE_CODE) return false;
 				// Reconnecting can't succeed; refetching drops the chat from the list.
-				if (event.code === ACCESS_REVOKED_CLOSE_CODE) {
-					queryClient.invalidateQueries({ queryKey: ChatsListKey.all });
-					return;
-				}
-
-				// Closed without ever opening — with both tokens HttpOnly, this is
-				// the only way we can detect "token was probably expired" at all.
-				// Try one refresh, retry; if the refresh token's dead too, this
-				// falls through to normal capped backoff below and the person
-				// eventually needs to re-auth via whatever your app's global
-				// 401-handling already does for REST calls.
-				if (!reachedOpen && !refreshedThisCycle.current) {
-					refreshedThisCycle.current = true;
-					refreshTokens()
-						.catch(() => {
-							// Refresh token's dead too — nothing more to do here.
-						})
-						.finally(() => {
-							reconnectTimer.current = window.setTimeout(
-								connect,
-								REFRESH_RETRY_DELAY_MS,
-							);
-						});
-					return;
-				}
-
-				const delay = Math.min(
-					RECONNECT_BASE_DELAY_MS * 2 ** reconnectAttempt.current,
-					RECONNECT_MAX_DELAY_MS,
-				);
-				reconnectAttempt.current += 1;
-				reconnectTimer.current = window.setTimeout(connect, delay);
-			};
-
-			ws.onerror = () => ws.close();
-		}
-
-		connect();
-
-		return () => {
-			closedByUs.current = true;
-			window.clearTimeout(reconnectTimer.current);
-			wsRef.current?.close();
-			wsRef.current = null;
-		};
-	}, [chatID, queryClient]);
-
-	const send = useCallback((action: OutgoingAction): boolean => {
-		const ws = wsRef.current;
-		if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-		ws.send(JSON.stringify(action));
-		return true;
-	}, []);
+				queryClient.invalidateQueries({ queryKey: ChatsListKey.all });
+				return true;
+			},
+		},
+	);
+	const send = useCallback(
+		(action: OutgoingAction) => sendRaw(action),
+		[sendRaw],
+	);
 
 	const sendMessage = useCallback(
 		(

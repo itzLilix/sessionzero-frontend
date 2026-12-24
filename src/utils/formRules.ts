@@ -14,11 +14,22 @@ export const LIMITS = {
 	description: { max: 2000 },
 	briefDescription: { max: 1000 },
 	address: { max: 400 },
+	chatTitle: { max: 100 },
 	seats: { min: 1, max: 50 },
 	duration: { max: 24 },
 	links: { max: 10 },
 	upload: { megabytes: 5, extensions: [".jpg", ".jpeg", ".png", ".webp", ".gif"] },
 };
+
+/** The code (of the "file" field) the server would reject this image with. Like
+ * the server, judges the type by the extension. */
+export function imageProblem(file: File, maxMB = LIMITS.upload.megabytes) {
+	const name = file.name.toLowerCase();
+	if (!LIMITS.upload.extensions.some((ext) => name.endsWith(ext)))
+		return "unsupported";
+	if (file.size > maxMB * 1024 * 1024)
+		return "too_large";
+}
 
 const PASSWORD_SPECIALS = "!@#$%.,/\\*+-()[]{}";
 

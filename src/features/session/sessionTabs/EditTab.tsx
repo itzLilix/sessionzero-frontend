@@ -54,6 +54,7 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 	const [newCampaignMenu, toggleNewCampaign] = useState(false);
 	const [campaignDraftDirty, setCampaignDraftDirty] = useState(false);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const [carryChats, setCarryChats] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 
 	const defaultValues = useMemo<SessionFormValues>(() => {
@@ -180,7 +181,7 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 		}
 		const from = tied?.campaignId ?? null;
 		const to = v.campaignId ?? null;
-		const campaignChange = from !== to ? { from, to } : undefined;
+		const campaignChange = from !== to ? { from, to, carryChats } : undefined;
 
 		if (
 			Object.keys(patch).length === 0 &&
@@ -235,6 +236,7 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 	const onCancel = () => {
 		reset(defaultValues);
 		setStatus(session.status);
+		setCarryChats(true);
 		setError(null);
 		setConfirmingDelete(false);
 	};
@@ -270,7 +272,29 @@ function EditTabForm({ sessionData }: { sessionData: SessionResponse }) {
 						campaignsQuery.fetchNextPage();
 					}
 				}}
-			/>
+			>
+				{campaignId && campaignId !== tied?.campaignId && (
+					<label className="flex items-start gap-3 mt-4 cursor-pointer">
+						<input
+							type="checkbox"
+							checked={carryChats}
+							onChange={(e) => setCarryChats(e.target.checked)}
+							className="mt-1 w-4 h-4 accent-(--accent) cursor-pointer"
+						/>
+						<span className="flex flex-col">
+							<span className="text-base text-(--text-primary)">
+								Перенести чаты
+							</span>
+							<span className="text-sm text-(--text-secondary)">
+								Групповые и личные чаты сессии перейдут в кампейн.
+								Без галочки они уйдут в архив и вернутся, если
+								отвязать сессию. Общий чат всегда берётся от
+								кампейна.
+							</span>
+						</span>
+					</label>
+				)}
+			</CampaignTieField>
 
 			<SessionFormFields
 				control={control}

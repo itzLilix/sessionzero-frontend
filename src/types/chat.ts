@@ -1,3 +1,5 @@
+import type { IUserBrief } from "./userCard";
+
 export const ChatKind = {
 	General: "general",
 	Direct: "direct",
@@ -11,7 +13,7 @@ export type ChatSummary = {
 	sessionId?: string;
 	campaignId?: string;
 	kind: ChatKind;
-	title: string;
+	title?: string;
 	pictureUrl?: string;
 	archivedAt?: string;
 	lastMessageAt?: string;
@@ -20,10 +22,25 @@ export type ChatSummary = {
 	lastMessage?: ChatLastMessage;
 };
 
-export function getChatTitle(chat: ChatSummary): string {
+/** What the chat page of a session needs. */
+export type SessionChats = {
+	chats: ChatSummary[];
+	/** Ids of everyone who can be added to a chat here. */
+	participants: string[];
+	/** Also covers people who have left but still have messages. */
+	users: Record<string, IUserBrief>;
+};
+
+export function getChatTitle(
+	chat: ChatSummary,
+	users: Record<string, IUserBrief>,
+): string {
 	const title = chat.title?.trim();
 	if (title) return title;
-	return chat.kind === ChatKind.General ? "Общий чат" : "Чат без названия";
+	if (chat.kind === ChatKind.General) return "Общий чат";
+	if (chat.otherUserId)
+		return users[chat.otherUserId]?.displayName ?? "неизвестный";
+	return "Чат без названия";
 }
 
 export type ChatLastMessage = {

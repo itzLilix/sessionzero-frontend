@@ -4,13 +4,44 @@ import type {
 	ChatPermissions,
 	ChatSummary,
 	PinnedMessage,
+	SessionChats,
 } from "../../../../types/chat";
 
 export async function fetchChatsList(
 	sessionID: string,
-): Promise<ChatSummary[]> {
-	const { data } = await sessionApi.get<ChatSummary[]>(
+): Promise<SessionChats> {
+	const { data } = await sessionApi.get<SessionChats>(
 		`/sessions/${sessionID}/chats`,
+	);
+	return data;
+}
+
+export type NewGroup = { title: string; memberIds: string[]; picture?: File };
+
+export async function createGroupChat(
+	sessionID: string,
+	{ title, memberIds, picture }: NewGroup,
+): Promise<ChatSummary> {
+	const form = new FormData();
+	form.append("kind", "group");
+	form.append("title", title);
+	memberIds.forEach((id) => form.append("memberIds", id));
+	if (picture) form.append("picture", picture);
+	const { data } = await sessionApi.post<ChatSummary>(
+		`/sessions/${sessionID}/chats`,
+		form,
+	);
+	return data;
+}
+
+/** Returns the pair's existing chat if there is one. */
+export async function openDirectChat(
+	sessionID: string,
+	userID: string,
+): Promise<ChatSummary> {
+	const { data } = await sessionApi.post<ChatSummary>(
+		`/sessions/${sessionID}/chats`,
+		{ kind: "direct", memberIds: [userID] },
 	);
 	return data;
 }

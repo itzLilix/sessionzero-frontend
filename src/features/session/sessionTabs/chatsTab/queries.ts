@@ -7,6 +7,7 @@ import {
 	type InfiniteData,
 } from "@tanstack/react-query";
 import {
+	createGroupChat,
 	deleteMessageRest,
 	editMessageRest,
 	fetchChatPermissions,
@@ -14,12 +15,19 @@ import {
 	fetchMessageById,
 	fetchMessages,
 	fetchPinnedMessages,
+	openDirectChat,
 	pinMessageRest,
 	sendMessage,
 	unpinMessageRest,
 	type MessagePage,
+	type NewGroup,
 } from "./api";
-import type { ChatMessage, ReplySnippet } from "../../../../types/chat";
+import type {
+	ChatMessage,
+	ChatSummary,
+	ReplySnippet,
+	SessionChats,
+} from "../../../../types/chat";
 import useAuth from "../../../auth/useAuth";
 import { useEffect } from "react";
 
@@ -34,6 +42,39 @@ export function useFetchChatsListQuery(sessionID: string) {
 		queryKey: ChatsListKey.session(sessionID),
 		queryFn: () => fetchChatsList(sessionID),
 		enabled: !!sessionID,
+	});
+}
+
+/** Lists the chat right away, so that it can be opened before the refetch. */
+function useShowChat(sessionID: string) {
+	const queryClient = useQueryClient();
+	return (chat: ChatSummary) => {
+		queryClient.setQueryData<SessionChats>(
+			ChatsListKey.session(sessionID),
+			(old) =>
+				!old || old.chats.some((c) => c.id === chat.id)
+					? old
+					: { ...old, chats: [chat, ...old.chats] },
+		);
+		queryClient.invalidateQueries({ queryKey: ChatsListKey.all });
+		// Opening a chat may bring a departed side back to it.
+		queryClient.invalidateQueries({
+			queryKey: ChatPermissionsKey.chat(chat.id),
+		});
+	};
+}
+
+export function useCreateGroupMutation(sessionID: string) {
+	return useMutation({
+		mutationFn: (group: NewGroup) => createGroupChat(sessionID, group),
+		onSuccess: useShowChat(sessionID),
+	});
+}
+
+export function useOpenDirectMutation(sessionID: string) {
+	return useMutation({
+		mutationFn: (userID: string) => openDirectChat(sessionID, userID),
+		onSuccess: useShowChat(sessionID),
 	});
 }
 

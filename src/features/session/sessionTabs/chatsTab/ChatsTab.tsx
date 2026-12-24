@@ -34,8 +34,7 @@ import {
 import useAuth from "../../../auth/useAuth";
 import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
-import CreateGroupChatModal, {
-} from "./CreateChatModal";
+import CreateChatModal from "./CreateChatModal";
 import CloseButton from "../../../../components/ui/CloseButton";
 import { useInView } from "react-intersection-observer";
 
@@ -65,8 +64,6 @@ function displayNameOf(users: Record<string, IUserBrief>, id: string): string {
 	return users[id]?.displayName ?? "неизвестный";
 }
 
-/** `users` covers this session only, while a campaign chat also carries
- * messages from players of its other sessions. */
 function AuthorName({
 	users,
 	id,
@@ -102,11 +99,14 @@ function formatMessageTime(iso: string): string {
 export function ChatTab() {
 	const { sessionData } = useSessionRole();
 	const { user } = useAuth();
-	const users = sessionData.users;
 	const currentUserId = user?.id;
 
-	const { data: chats } = useFetchChatsListQuery(sessionData.session.id);
-	const fetchedChats = chats ?? [];
+	const { data: chatsData } = useFetchChatsListQuery(sessionData.session.id);
+	const fetchedChats = chatsData?.chats ?? [];
+	const users = useMemo(
+		() => ({ ...sessionData.users, ...chatsData?.users }),
+		[sessionData.users, chatsData?.users],
+	);
 
 	const [searchParams, setSearchParams] = useSearchParams();
 	const paramChatId = searchParams.get("c");
@@ -133,6 +133,7 @@ export function ChatTab() {
 			<div className="flex gap-4 h-full min-h-0">
 				<ChatList
 					chats={fetchedChats}
+					participants={chatsData?.participants ?? []}
 					activeId={active?.id}
 					onSelect={selectChat}
 				/>
@@ -151,22 +152,17 @@ export function ChatTab() {
 
 function ChatList({
 	chats,
+	participants,
 	activeId,
 	onSelect,
 }: {
 	chats: ChatSummary[];
+	participants: string[];
 	activeId?: string;
 	onSelect: (id: string) => void;
 }) {
 	const { users, currentUserId } = useChatData();
 	const [createOpen, setCreateOpen] = useState(false);
-
-	const handleCreate = () => {
-		// TODO: call create-group-chat API
-		// await createGroupChat(data);
-
-		setCreateOpen(false);
-	};
 
 	return (
 		<div className="w-1/3 min-w-0 flex flex-col gap-3 overflow-y-auto pr-1">
@@ -185,11 +181,15 @@ function ChatList({
 			/>
 
 			{createOpen && (
-				<CreateGroupChatModal
-					users={users}
-					currentUserId={currentUserId}
+				<CreateChatModal
+					people={participants
+						.filter((id) => id !== currentUserId)
+						.flatMap((id) => users[id] ?? [])}
 					onClose={() => setCreateOpen(false)}
-					onCreate={handleCreate}
+					onCreated={(chat) => {
+						setCreateOpen(false);
+						onSelect(chat.id);
+					}}
 				/>
 			)}
 		</div>
@@ -205,6 +205,7 @@ function ChatListItem({
 	isActive: boolean;
 	onClick: () => void;
 }) {
+	const { users } = useChatData();
 	return (
 		<button
 			type="button"
@@ -219,7 +220,7 @@ function ChatListItem({
 			<ChatAvatar chat={chat} />
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-(--text-primary)">
-					{getChatTitle(chat)}
+					{getChatTitle(chat, users)}
 				</p>
 				<ChatPreview chat={chat} />
 			</div>
@@ -264,33 +265,32 @@ function ChatAvatar({ chat }: { chat: ChatSummary }) {
 			<div className="shrink-0">
 				<AvatarImage
 					src={chat.pictureUrl}
-					alt={getChatTitle(chat)}
+					alt={getChatTitle(chat, users)}
 					size="md"
 				/>
 			</div>
 		);
 	}
-	if (chat.kind === ChatKind.General) {
+	if (!chat.otherUserId) {
 		return (
 			<div className="w-10 h-10 shrink-0 rounded-full bg-(--bg-elevated) border border-(--border) flex items-center justify-center text-(--accent)">
 				<Icon name={"groups"} className="text-xl!" />
 			</div>
 		);
 	}
-	if (chat.otherUserId) {
-		return (
-			<div className="shrink-0">
-				<AvatarImage
-					src={users[chat.otherUserId]?.avatarUrl}
-					alt={chat.title}
-					size="md"
-				/>
-			</div>
-		);
-	}
+	return (
+		<div className="shrink-0">
+			<AvatarImage
+				src={users[chat.otherUserId]?.avatarUrl}
+				alt={getChatTitle(chat, users)}
+				size="md"
+			/>
+		</div>
+	);
 }
 
 function Conversation({ chat }: { chat: ChatSummary }) {
+	const { users } = useChatData();
 	const messagesQuery = useMessagesQuery(chat.id);
 	const messages = messagesQuery.data?.messages ?? [];
 	const sortedMessages = useMemo(() => {
@@ -423,7 +423,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 				<header className="flex items-center gap-3 px-4 outline outline-(--border) rounded-xl h-14 z-2">
 					{<ChatAvatar chat={chat} />}
 					<span className="text-(--text-primary) truncate">
-						{getChatTitle(chat)}
+						{getChatTitle(chat, users)}
 					</span>
 				</header>
 
@@ -471,6 +471,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 					send={send}
 					editMessage={edit}
 					permissions={permissions}
+					isDirect={chat.kind === ChatKind.Direct}
 					replyTarget={replyTarget}
 					editTarget={editTarget}
 					onCancelReply={() => setReplyTarget(undefined)}
@@ -804,6 +805,7 @@ function Composer({
 	send,
 	editMessage,
 	permissions,
+	isDirect,
 	replyTarget,
 	editTarget,
 	onCancelReply,
@@ -813,6 +815,7 @@ function Composer({
 	send: (body: string, replyTo?: ReplySnippet | undefined) => void;
 	editMessage: (messageId: string, body: string) => void;
 	permissions?: ChatPermissions;
+	isDirect: boolean;
 	replyTarget?: ReplySnippet;
 	editTarget?: ChatMessage;
 	onCancelReply: () => void;
@@ -867,7 +870,9 @@ function Composer({
 	if (!canSend) {
 		return (
 			<div className="rounded-xl outline outline-(--border) flex items-center justify-center px-3 h-14 z-2 text-(--text-muted) text-sm">
-				У вас нет прав для отправки сообщений в этом чате
+				{isDirect
+					? "Собеседник больше не участвует в игре, переписку можно только читать"
+					: "У вас нет прав для отправки сообщений в этом чате"}
 			</div>
 		);
 	}

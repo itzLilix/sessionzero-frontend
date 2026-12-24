@@ -3,7 +3,7 @@ import Button from "../../components/ui/Button";
 import Icon from "../../components/ui/Icon";
 import { useTranslation } from "react-i18next";
 import { fieldText } from "../../i18n/errorText";
-import { LIMITS } from "../../utils/formRules";
+import { imageProblem, LIMITS } from "../../utils/formRules";
 
 type ImageUploaderProps = {
 	currentUrl?: string | null;
@@ -11,6 +11,10 @@ type ImageUploaderProps = {
 	onChange: (file: File | null) => void;
 	variant: "avatar" | "banner" | "free";
 	maxSizeMB?: number;
+	/** Shown while there is no image. */
+	placeholderIcon?: string;
+	/** The image itself opens the file picker, with no buttons below. */
+	compact?: boolean;
 };
 
 const { extensions } = LIMITS.upload;
@@ -27,6 +31,8 @@ export default function ImageUploader({
 	onChange,
 	variant,
 	maxSizeMB = LIMITS.upload.megabytes,
+	placeholderIcon = variant === "avatar" ? "person" : "image",
+	compact = false,
 }: ImageUploaderProps) {
 	// Re-renders the message when the language changes.
 	useTranslation();
@@ -50,15 +56,17 @@ export default function ImageUploader({
 
 	const handleFile = (selected?: File) => {
 		if (!selected) return;
-		// Like the server, judge the type by the extension.
-		const name = selected.name.toLowerCase();
-		if (!extensions.some((ext) => name.endsWith(ext)))
-			return setRejected("unsupported");
-		if (selected.size > maxSizeMB * 1024 * 1024)
-			return setRejected("too_large");
+		const problem = imageProblem(selected, maxSizeMB);
+		if (problem) return setRejected(problem);
 
 		setRejected(null);
 		onChange(selected);
+	};
+
+	const openPicker = () => inputRef.current?.click();
+	const remove = () => {
+		setRejected(null);
+		onChange(null);
 	};
 
 	return (
@@ -74,7 +82,7 @@ export default function ImageUploader({
 					setIsDragging(false);
 					handleFile(e.dataTransfer.files[0]);
 				}}
-				className={`${isDragging ? "ring-2 ring-(--accent)" : ""} ${variantClasses[variant]} border border-(--border) bg-center bg-no-repeat flex items-center justify-center text-(--text-secondary)`}
+				className={`${isDragging ? "ring-2 ring-(--accent)" : ""} ${variantClasses[variant]} relative border border-(--border) bg-center bg-no-repeat flex items-center justify-center text-(--text-secondary)`}
 				style={
 					hasImage
 						? { backgroundImage: `url(${displayUrl})` }
@@ -82,7 +90,33 @@ export default function ImageUploader({
 				}
 			>
 				{!hasImage && (
-					<Icon name={variant === "avatar" ? "person" : "image"} />
+					<Icon
+						name={placeholderIcon}
+						className={compact ? "text-4xl!" : undefined}
+					/>
+				)}
+				{compact && (
+					<button
+						type="button"
+						aria-label="Выбрать картинку"
+						onClick={openPicker}
+						className="absolute inset-0 rounded-[inherit] bg-black/50 opacity-0 hover:opacity-100 focus-visible:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+					>
+						<Icon
+							name="photo_camera"
+							className="text-white text-2xl!"
+						/>
+					</button>
+				)}
+				{compact && hasImage && (
+					<button
+						type="button"
+						aria-label="Удалить картинку"
+						onClick={remove}
+						className="absolute top-0 right-0 w-6 h-6 rounded-full border border-(--border) bg-(--bg-elevated) text-(--text-secondary) hover:text-(--text-primary) flex items-center justify-center cursor-pointer"
+					>
+						<Icon name="close" className="text-base!" />
+					</button>
 				)}
 				<input
 					ref={inputRef}
@@ -95,27 +129,22 @@ export default function ImageUploader({
 					}}
 				/>
 			</div>
-			<div className="flex flex-col gap-2">
-				<Button
-					variant="secondary"
-					csize="sm"
-					onClick={() => inputRef.current?.click()}
-				>
-					Изменить
-				</Button>
+			{!compact && (
+				<div className="flex flex-col gap-2">
+					<Button variant="secondary" csize="sm" onClick={openPicker}>
+						Изменить
+					</Button>
 
-				<Button
-					variant="secondary"
-					csize="sm"
-					onClick={() => {
-						setRejected(null);
-						onChange(null);
-					}}
-					disabled={!hasImage}
-				>
-					Удалить
-				</Button>
-			</div>
+					<Button
+						variant="secondary"
+						csize="sm"
+						onClick={remove}
+						disabled={!hasImage}
+					>
+						Удалить
+					</Button>
+				</div>
+			)}
 			{rejected && (
 				<p className="max-w-64 text-center text-sm text-(--error)">
 					{fieldText("file", rejected, { max: maxSizeMB })}
