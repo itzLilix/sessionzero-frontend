@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { refreshTokens, sessionApi } from "../../../../api/axios";
 import {
+	ChatsListKey,
 	MessagesKey,
 	PinnedMessagesKey,
 	useDeleteMessageMutation,
@@ -26,6 +27,8 @@ const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 15000;
 const SEND_TIMEOUT_MS = 5000;
 const REFRESH_RETRY_DELAY_MS = 300;
+// chatws.CloseAccessRevoked on the backend.
+const ACCESS_REVOKED_CLOSE_CODE = 4403;
 
 const ConnectionStatus = {
 	Connecting: "connecting",
@@ -200,9 +203,15 @@ export function useChatSocket(chatID: string) {
 				handleEnvelope(queryClient, chatID, envelope);
 			};
 
-			ws.onclose = () => {
+			ws.onclose = (event) => {
 				setStatus(ConnectionStatus.Closed);
 				if (closedByUs.current) return;
+
+				// Reconnecting can't succeed; refetching drops the chat from the list.
+				if (event.code === ACCESS_REVOKED_CLOSE_CODE) {
+					queryClient.invalidateQueries({ queryKey: ChatsListKey.all });
+					return;
+				}
 
 				// Closed without ever opening — with both tokens HttpOnly, this is
 				// the only way we can detect "token was probably expired" at all.

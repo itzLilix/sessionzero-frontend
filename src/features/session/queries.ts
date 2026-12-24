@@ -38,6 +38,7 @@ import {
 } from "./api";
 import { usersCatalogKeys } from "../usersCatalog/queries";
 import { profileKeys } from "../profile/queries";
+import { ChatsListKey } from "./sessionTabs/chatsTab/queries";
 import type { CampaignRef, SessionStatus } from "../../types/session";
 import type { CampaignStatus } from "../../types/campaign";
 
@@ -158,6 +159,7 @@ export function useSaveCampaignMutation() {
 				queryKey: campaignKeys.detail(variables.campaignId),
 			});
 			qc.invalidateQueries({ queryKey: campaignKeys.all });
+			qc.invalidateQueries({ queryKey: ChatsListKey.all });
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
 		},
 	});
@@ -169,6 +171,7 @@ export function useDeleteCampaignMutation() {
 		mutationFn: (campaignId: string) => deleteCampaign(campaignId),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: campaignKeys.all });
+			qc.invalidateQueries({ queryKey: ChatsListKey.all });
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
 		},
 	});
@@ -277,6 +280,7 @@ export function useSaveSessionMutation() {
 				queryKey: sessionKeys.detail(variables.sessionId),
 			});
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
+			qc.invalidateQueries({ queryKey: ChatsListKey.all });
 			qc.invalidateQueries({ queryKey: campaignKeys.all });
 			qc.invalidateQueries({ queryKey: usersCatalogKeys.all });
 			qc.invalidateQueries({
@@ -309,6 +313,7 @@ export function useTieSessionMutation() {
 			tieSession(input.campaignId, input.payload),
 		onSuccess: (_, variables) => {
 			qc.invalidateQueries({ queryKey: campaignKeys.all });
+			qc.invalidateQueries({ queryKey: ChatsListKey.all });
 			qc.invalidateQueries({
 				queryKey: sessionKeys.detail(variables.payload.sessionId),
 			});
@@ -331,6 +336,7 @@ export function useJoinSessionMutation() {
 		mutationFn: (sessionId: string) => joinSession(sessionId),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
+			qc.invalidateQueries({ queryKey: ChatsListKey.all });
 		},
 	});
 }
