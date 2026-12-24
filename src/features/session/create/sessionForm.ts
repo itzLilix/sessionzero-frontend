@@ -1,5 +1,6 @@
 import { SessionAvailability, SessionFormat } from "../../../types/session";
 import type { ISystem } from "../../../types/userCard";
+import { combineDateTime } from "../../../utils/dateFormats";
 
 export interface SessionFormValues {
 	campaignId: string | null;
@@ -34,6 +35,25 @@ export const sessionFormDefaults: SessionFormValues = {
 	isFree: false,
 	availability: SessionAvailability.Open,
 };
+
+/** What a draft may lack but a published session must have. Mirrors
+ * validatePublishable on the backend. */
+export function publishErrors(values: SessionFormValues) {
+	const errors: { field: "location" | "scheduledAt"; message: string }[] = [];
+	if (values.format === SessionFormat.Offline && !values.location.trim())
+		errors.push({ field: "location", message: "Укажите адрес" });
+
+	const start = combineDateTime(values.scheduledAt, values.startTime);
+	if (!start) {
+		errors.push({ field: "scheduledAt", message: "Укажите дату" });
+	} else if (new Date(start) <= new Date()) {
+		errors.push({
+			field: "scheduledAt",
+			message: "Это время уже прошло",
+		});
+	}
+	return errors;
+}
 
 export const titleRules = {
 	required: "Название обязательно",

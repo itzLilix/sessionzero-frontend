@@ -227,31 +227,16 @@ export function useCreateSystemMutation(name: string) {
 export function useCreateSessionMutation() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: async (input: {
+		mutationFn: (input: {
 			payload: CreateSessionPayload;
-			publish: boolean;
 			gmUsername: string;
-			campaignId?: string;
-			tie?: Omit<TieSessionQuery, "sessionId">;
-		}) => {
-			const session = await createSession(input.payload);
-			if (input.campaignId) {
-				await tieSession(input.campaignId, {
-					sessionId: session.id,
-					...input.tie,
-				});
-			}
-			if (input.publish) {
-				return changeSessionStatus(session.id, "published");
-			}
-			return session;
-		},
+		}) => createSession(input.payload),
 		onSuccess: (_, variables) => {
 			qc.invalidateQueries({ queryKey: sessionKeys.all });
-			if (variables.campaignId) {
+			if (variables.payload.campaignId) {
 				qc.invalidateQueries({ queryKey: campaignKeys.all });
 			}
-			if (variables.publish) {
+			if (variables.payload.publish) {
 				qc.invalidateQueries({ queryKey: usersCatalogKeys.all });
 				qc.invalidateQueries({
 					queryKey: profileKeys.detail(variables.gmUsername),

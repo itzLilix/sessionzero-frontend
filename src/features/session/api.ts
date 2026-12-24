@@ -70,6 +70,10 @@ export type CreateSessionPayload = {
 	price?: number;
 	availability?: SessionAvailability;
 	previewUrl?: string;
+	/** Ties the session to this campaign. */
+	campaignId?: string;
+	/** Publishes right away; otherwise the session stays a draft. */
+	publish?: boolean;
 };
 
 export async function createSession(

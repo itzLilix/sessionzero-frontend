@@ -14,8 +14,12 @@ import type { CreateCampaignInput } from "./NewCampaignPopover";
 import SessionFactsList from "../../../components/ui/SessionFactsList";
 import SessionFormFields from "./SessionFormFields";
 import CampaignTieField from "./CampaignTieField";
-import { sessionFormDefaults, type SessionFormValues } from "./sessionForm";
-import { formatDate, timeAddTz } from "../../../utils/dateFormats";
+import {
+	publishErrors,
+	sessionFormDefaults,
+	type SessionFormValues,
+} from "./sessionForm";
+import { combineDateTime, formatDate, timeAddTz } from "../../../utils/dateFormats";
 import { AVAILABILITY_OPTIONS, FORMAT_OPTIONS } from "../../../utils/words";
 import { CampaignStatus, type ICampaign } from "../../../types/campaign";
 import useAuth from "../../auth/useAuth";
@@ -107,7 +111,7 @@ export default function NewSessionPage() {
 	const [campaignDraftDirty, setCampaignDraftDirty] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 
-	const { control, handleSubmit, register, setValue, watch } =
+	const { control, handleSubmit, register, setError, setValue, watch } =
 		useForm<SessionFormValues>({
 			mode: "onTouched",
 			defaultValues: sessionFormDefaults,
@@ -135,13 +139,6 @@ export default function NewSessionPage() {
 			return null;
 		}
 
-		let scheduledAt: string | undefined;
-		if (data.scheduledAt) {
-			const time = data.startTime || "00:00";
-			const local = new Date(`${data.scheduledAt}T${time}:00`);
-			if (!isNaN(local.getTime())) scheduledAt = local.toISOString();
-		}
-
 		const address = data.location.trim();
 		const location: ILocation | undefined =
 			data.format === SessionFormat.Offline && address
@@ -159,7 +156,7 @@ export default function NewSessionPage() {
 			format: data.format,
 			systemId: system.id,
 			maxSeats: data.maxSeats,
-			scheduledAt,
+			scheduledAt: combineDateTime(data.scheduledAt, data.startTime),
 			description: data.description?.trim() || undefined,
 			location,
 			durationHours: data.durationHours || undefined,
@@ -178,14 +175,23 @@ export default function NewSessionPage() {
 				);
 				return;
 			}
+			if (publish) {
+				const errors = publishErrors(data);
+				errors.forEach(({ field, message }, i) =>
+					setError(field, { message }, { shouldFocus: i === 0 }),
+				);
+				if (errors.length > 0) return;
+			}
 			const payload = buildPayload(data);
 			if (!payload) return;
 			createSession.mutate(
 				{
-					payload,
-					publish,
+					payload: {
+						...payload,
+						publish,
+						campaignId: data.campaignId || undefined,
+					},
 					gmUsername: user.username,
-					campaignId: data.campaignId ?? undefined,
 				},
 				{
 					onSuccess: (data) => navigate(`/sessions/${data.id}`),

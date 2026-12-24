@@ -1,5 +1,6 @@
 import {
 	Controller,
+	useFormState,
 	useWatch,
 	type Control,
 	type UseFormRegister,
@@ -8,6 +9,7 @@ import {
 import TextField from "../../../components/ui/TextField";
 import Input from "../../../components/ui/inputs/Input";
 import InputText from "../../../components/ui/inputs/InputText";
+import ErrorMessage from "../../../components/ui/inputs/ErrorMessage";
 import Field from "../../../components/ui/inputs/Field";
 import { LabeledInput } from "../../../components/ui/inputs/InputLabel";
 import Dropdown from "../../../components/ui/Dropdown";
@@ -43,6 +45,10 @@ export default function SessionFormFields({
 	const isFree = useWatch({ control, name: "isFree" });
 	const availability = useWatch({ control, name: "availability" });
 	const format = useWatch({ control, name: "format" });
+	const { errors } = useFormState({
+		control,
+		name: ["location", "scheduledAt"],
+	});
 
 	return (
 		<>
@@ -130,22 +136,34 @@ export default function SessionFormFields({
 						/>
 					</LabeledInput>
 					<LabeledInput label="Адрес">
-						<Input
-							{...register("location")}
-							type="text"
-							placeholder="Город, улица, дом"
-							className="w-full"
-							disabled={format === SessionFormat.Online}
-						/>
+						<div className="relative">
+							<Input
+								{...register("location")}
+								type="text"
+								placeholder="Город, улица, дом"
+								className="w-full"
+								disabled={format === SessionFormat.Online}
+							/>
+							{format === SessionFormat.Offline && (
+								<ErrorMessage
+									errMsg={errors.location?.message}
+								/>
+							)}
+						</div>
 					</LabeledInput>
 				</div>
 				<div className="grid grid-cols-3 gap-4">
 					<LabeledInput label="Дата">
-						<Input
-							{...register("scheduledAt")}
-							type="date"
-							className="w-full"
-						/>
+						<div className="relative">
+							<Input
+								{...register("scheduledAt")}
+								type="date"
+								className="w-full"
+							/>
+							<ErrorMessage
+								errMsg={errors.scheduledAt?.message}
+							/>
+						</div>
 					</LabeledInput>
 					<LabeledInput label="Время начала">
 						<Input
