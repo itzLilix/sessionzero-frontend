@@ -417,7 +417,7 @@ export function useComposerSend(chatID: string) {
 				messageId: message.id,
 				pinned_by: user?.id ?? "",
 				pinned_at: new Date().toISOString(),
-				order_index: nextPinOrderIndex(queryClient, chatID),
+				order_index: 0,
 			};
 			upsertPinnedMessage(queryClient, chatID, optimisticPin);
 
@@ -546,14 +546,6 @@ function removeMessage(
 	return removed;
 }
 
-function nextPinOrderIndex(queryClient: QueryClient, chatID: string): number {
-	const existing = queryClient.getQueryData<PinnedMessage[]>(
-		PinnedMessagesKey.chat(chatID),
-	);
-	if (!existing || existing.length === 0) return 0;
-	return Math.max(...existing.map((p) => p.order_index)) + 1;
-}
-
 function upsertPinnedMessage(
 	queryClient: QueryClient,
 	chatID: string,
@@ -567,7 +559,7 @@ function upsertPinnedMessage(
 				? existing.map((p) =>
 						p.messageId === pinned.messageId ? pinned : p,
 					)
-				: [...existing, pinned];
+				: [pinned, ...existing];
 			return next.sort((a, b) => a.order_index - b.order_index);
 		},
 	);
