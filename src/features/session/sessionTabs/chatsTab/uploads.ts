@@ -221,8 +221,9 @@ export function useUploads(chatID: string) {
 		}
 	};
 
-	const add = (files: File[]) => {
-		const problems: string[] = [];
+	/** The problems are those the caller found with other files. */
+	const add = (files: File[], otherProblems: string[] = []) => {
+		const problems = [...otherProblems];
 		const accepted: Upload[] = [];
 		for (const file of files) {
 			const problem = fileProblem(file);

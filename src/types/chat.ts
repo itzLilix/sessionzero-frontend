@@ -43,16 +43,64 @@ export function getChatTitle(
 	return "Чат без названия";
 }
 
+/** The files of a message, for its one-line preview. */
+export type AttachmentSummary = {
+	count: number;
+	/** "file" also stands for files of different kinds. */
+	kind: "image" | "video" | "audio" | "file";
+	/** Set for a single file. */
+	fileName?: string;
+};
+
+export function summarizeAttachments(
+	attachments: MessageAttachment[] = [],
+): AttachmentSummary | undefined {
+	if (attachments.length === 0) return;
+	const kinds = new Set(
+		attachments.map(({ mimeType }) => {
+			const kind = mimeType.split("/")[0];
+			return kind === "image" || kind === "video" || kind === "audio"
+				? kind
+				: "file";
+		}),
+	);
+	return {
+		count: attachments.length,
+		kind: kinds.size === 1 ? [...kinds][0] : "file",
+		fileName: attachments.length === 1 ? attachments[0].fileName : undefined,
+	};
+}
+
+const MEDIA_NAMES = { image: "Фото", video: "Видео", audio: "Аудио" };
+const FILES_PLURAL: Partial<Record<Intl.LDMLPluralRule, string>> = {
+	one: "файл",
+	few: "файла",
+};
+const pluralRules = new Intl.PluralRules("ru");
+
+function attachmentsText({ count, kind, fileName }: AttachmentSummary) {
+	if (kind !== "file")
+		return count === 1
+			? MEDIA_NAMES[kind]
+			: `${count} ${MEDIA_NAMES[kind].toLowerCase()}`;
+	if (count === 1) return fileName || "Файл";
+	return `${count} ${FILES_PLURAL[pluralRules.select(count)] ?? "файлов"}`;
+}
+
 /** What stands for a message where only one line of it fits. */
-export function messagePreview(body?: string): string {
-	// A message without a text always has files.
-	return body?.slice(0, 200) || "Вложение";
+export function messagePreview(
+	body?: string,
+	attachments?: AttachmentSummary,
+): string {
+	return (
+		body?.slice(0, 200) || (attachments ? attachmentsText(attachments) : "")
+	);
 }
 
 export type ChatLastMessage = {
 	senderId: string;
 	body: string;
-	hasAttachment: boolean;
+	attachments?: AttachmentSummary;
 };
 
 export const ChatRole = {
@@ -74,6 +122,7 @@ export type ReplySnippet = {
 	messageId: string;
 	senderId: string;
 	contentPreview?: string;
+	attachments?: AttachmentSummary;
 	deleted?: boolean;
 };
 

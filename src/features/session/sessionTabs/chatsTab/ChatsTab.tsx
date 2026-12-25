@@ -2,10 +2,12 @@ import {
 	createContext,
 	useContext,
 	useEffect,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
+	type Ref,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
@@ -18,6 +20,7 @@ import {
 	ChatKind,
 	getChatTitle,
 	messagePreview,
+	summarizeAttachments,
 	type ChatSummary,
 	type ChatMessage,
 	type MessageAttachment,
@@ -38,6 +41,7 @@ import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
 import CreateChatModal from "./CreateChatModal";
 import { MessageAttachments, UploadTray } from "./Attachments";
+import { useFileDrop } from "./useFileDrop";
 import { useUploads } from "./uploads";
 import CloseButton from "../../../../components/ui/CloseButton";
 import { useInView } from "react-intersection-observer";
@@ -257,7 +261,7 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 					{sender}:{" "}
 				</span>
 			)}
-			{messagePreview(last.body)}
+			{messagePreview(last.body, last.attachments)}
 		</p>
 	);
 }
@@ -336,6 +340,30 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		undefined,
 	);
 
+	const composerRef = useRef<ComposerHandle>(null);
+	const canAttach =
+		(permissions?.canSendMessages ?? true) &&
+		(permissions?.canSendFiles ?? true) &&
+		!editTarget;
+	const drop = useFileDrop(canAttach, (files, problems) =>
+		composerRef.current?.addFiles(files, problems),
+	);
+
+	// Whether the newest message is in sight, which it should then remain when
+	// the panels above the input take some of the room.
+	const atBottomRef = useRef(true);
+	const feedHeightRef = useRef(0);
+	useEffect(() => {
+		const el = scrollRef.current;
+		if (!el) return;
+		const observer = new ResizeObserver(() => {
+			feedHeightRef.current = el.clientHeight;
+			if (atBottomRef.current) el.scrollTop = el.scrollHeight;
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+
 	const prevChatIdRef = useRef(chat.id);
 	const lastMessageIdRef = useRef<string | undefined>(undefined);
 
@@ -398,7 +426,8 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		setReplyTarget({
 			messageId: message.id,
 			senderId: message.senderId,
-			contentPreview: messagePreview(message.body),
+			contentPreview: message.body.slice(0, 200),
+			attachments: summarizeAttachments(message.attachments),
 		});
 	};
 
@@ -423,7 +452,19 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 
 	return (
 		<CurrentChatContext.Provider value={chat.id}>
-			<div className="flex-1 min-w-0 flex flex-col bg-(--bg-card) border border-(--border) rounded-xl">
+			<div
+				{...drop.handlers}
+				className="relative flex-1 min-w-0 flex flex-col bg-(--bg-card) border border-(--border) rounded-xl"
+			>
+				{drop.isOver && (
+					<div className="absolute inset-0 z-3 pointer-events-none rounded-xl border-2 border-dashed border-(--accent) bg-(--bg-card)/90 flex flex-col items-center justify-center gap-2 text-(--text-primary)">
+						<Icon
+							name="upload_file"
+							className="text-5xl! text-(--accent)"
+						/>
+						Отпустите, чтобы прикрепить
+					</div>
+				)}
 				<header className="flex items-center gap-3 px-4 outline outline-(--border) rounded-xl h-14 z-2">
 					{<ChatAvatar chat={chat} />}
 					<span className="text-(--text-primary) truncate">
@@ -442,6 +483,13 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 
 				<div
 					ref={scrollRef}
+					onScroll={(e) => {
+						const el = e.currentTarget;
+						// Resized, which the observer is yet to handle.
+						if (el.clientHeight !== feedHeightRef.current) return;
+						atBottomRef.current =
+							el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+					}}
 					className="flex-1 min-h-0 overflow-y-scroll p-2"
 				>
 					<div className="flex flex-col justify-end min-h-full gap-1">
@@ -473,6 +521,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 
 				<Composer
 					key={chat.id}
+					ref={composerRef}
 					chatId={chat.id}
 					send={send}
 					editMessage={edit}
@@ -642,9 +691,15 @@ function ReplyPreview({
 				{displayNameOf(users, replyTo.senderId)}
 			</span>
 			<span className="text-(--text-secondary)">
-				{messagePreview(
-					replyToMessage?.body ?? replyTo.contentPreview,
-				)}
+				{replyToMessage
+					? messagePreview(
+							replyToMessage.body,
+							summarizeAttachments(replyToMessage.attachments),
+						)
+					: messagePreview(
+							replyTo.contentPreview,
+							replyTo.attachments,
+						)}
 			</span>
 		</button>
 	);
@@ -817,7 +872,12 @@ function ComposerButton({
 	);
 }
 
+type ComposerHandle = {
+	addFiles: (files: File[], problems?: string[]) => void;
+};
+
 function Composer({
+	ref,
 	chatId,
 	send,
 	editMessage,
@@ -829,6 +889,7 @@ function Composer({
 	onCancelEdit,
 	onSent,
 }: {
+	ref?: Ref<ComposerHandle>;
 	chatId: string;
 	send: (
 		body: string,
@@ -850,6 +911,12 @@ function Composer({
 	const files = useUploads(chatId);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	const addFiles: ComposerHandle["addFiles"] = (added, problems) => {
+		files.add(added, problems);
+		inputRef.current?.focus();
+	};
+	useImperativeHandle(ref, () => ({ addFiles }));
 
 	const canSend = permissions?.canSendMessages ?? true;
 	const canSendFiles = permissions?.canSendFiles ?? true;
@@ -919,7 +986,10 @@ function Composer({
 							Редактирование сообщения
 						</p>
 						<p className="text-sm text-(--text-secondary) truncate">
-							{messagePreview(editTarget.body)}
+							{messagePreview(
+								editTarget.body,
+								summarizeAttachments(editTarget.attachments),
+							)}
 						</p>
 					</div>
 					<CloseButton
@@ -936,7 +1006,10 @@ function Composer({
 								{displayNameOf(users, replyTarget.senderId)}
 							</p>
 							<p className="text-sm text-(--text-secondary) truncate">
-								{replyTarget.contentPreview}
+								{messagePreview(
+									replyTarget.contentPreview,
+									replyTarget.attachments,
+								)}
 							</p>
 						</div>
 						<CloseButton
@@ -969,9 +1042,8 @@ function Composer({
 							multiple
 							className="hidden"
 							onChange={(e) => {
-								files.add([...(e.target.files ?? [])]);
+								addFiles([...(e.target.files ?? [])]);
 								e.target.value = "";
-								inputRef.current?.focus();
 							}}
 						/>
 					</>
@@ -979,6 +1051,17 @@ function Composer({
 				<input
 					value={text}
 					onChange={(e) => setText(e.target.value)}
+					onPaste={(e) => {
+						const pasted = [...e.clipboardData.files];
+						// Text copied from an editor may come with its picture.
+						if (
+							!pasted.length ||
+							e.clipboardData.types.includes("text/plain")
+						)
+							return;
+						e.preventDefault();
+						if (canSendFiles && !isEditing) addFiles(pasted);
+					}}
 					onKeyDown={(e) => {
 						if (e.key === "Enter") {
 							e.preventDefault();
@@ -1086,7 +1169,12 @@ function PinnedBar({
 							` ${index + 1}/${pinnedMessages.length}`}
 					</p>
 					<p className="text-sm text-(--text-secondary) truncate">
-						{currentMsg ? messagePreview(currentMsg.body) : "…"}
+						{currentMsg
+							? messagePreview(
+									currentMsg.body,
+									summarizeAttachments(currentMsg.attachments),
+								)
+							: "…"}
 					</p>
 				</div>
 			</button>
@@ -1218,7 +1306,10 @@ function PinnedListPanel({
 									/>
 								)}
 								<p className="text-(--text-primary) wrap-break-word text-base">
-									{messagePreview(m.body)}
+									{messagePreview(
+										m.body,
+										summarizeAttachments(m.attachments),
+									)}
 								</p>
 							</div>
 						</button>
