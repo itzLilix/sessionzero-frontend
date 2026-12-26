@@ -36,6 +36,7 @@ import {
 	useChatMembersQuery,
 	useFetchChatsListQuery,
 	useMessage,
+	isOptimistic,
 	useMessagesQuery,
 	usePermissionsQuery,
 	usePinnedMessagesQuery,
@@ -319,15 +320,14 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 	const messagesQuery = useMessagesQuery(chat.id);
 	const messages = messagesQuery.data?.messages ?? [];
 	const sortedMessages = useMemo(() => {
-		const isPending = (m: ChatMessage) => m.id.startsWith("optimistic-");
 		const confirmed = messages
 			.sort(
 				(a, b) =>
 					new Date(a.createdAt).getTime() -
 					new Date(b.createdAt).getTime(),
 			)
-			.filter((m) => !isPending(m));
-		const pending = messages.filter(isPending);
+			.filter((m) => !isOptimistic(m));
+		const pending = messages.filter(isOptimistic);
 		pending.forEach((m) => (m.pending = true));
 		return [...confirmed, ...pending];
 	}, [messages]);
@@ -401,14 +401,15 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		if (
 			inView &&
 			messagesQuery.hasNextPage &&
-			!messagesQuery.isFetchingNextPage
+			!messagesQuery.isFetching
 		) {
-			messagesQuery.fetchNextPage();
+			// Never at the cost of a refetch, which brings missed messages.
+			messagesQuery.fetchNextPage({ cancelRefetch: false });
 		}
 	}, [
 		inView,
 		messagesQuery.hasNextPage,
-		messagesQuery.isFetchingNextPage,
+		messagesQuery.isFetching,
 		messagesQuery.fetchNextPage,
 	]);
 

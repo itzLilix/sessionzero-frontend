@@ -28,6 +28,8 @@ export function useReconnectingSocket(
 	path: string | null,
 	handlers: {
 		onMessage: (message: unknown) => void;
+		/** Open, for the first time or again. */
+		onOpen?: () => void;
 		/** Open again after a break, during which events may have been missed. */
 		onReconnect?: () => void;
 		/** Return true to give up on this path. */
@@ -40,6 +42,7 @@ export function useReconnectingSocket(
 	const wsRef = useRef<WebSocket | null>(null);
 
 	const onMessage = useEffectEvent(handlers.onMessage);
+	const onOpen = useEffectEvent(() => handlers.onOpen?.());
 	const onReconnect = useEffectEvent(() => handlers.onReconnect?.());
 	const onClose = useEffectEvent(
 		(code: number) => handlers.onClose?.(code) ?? false,
@@ -67,6 +70,7 @@ export function useReconnectingSocket(
 				attempt = 0;
 				refreshedThisCycle = false;
 				setStatus(ConnectionStatus.Open);
+				onOpen();
 				if (openedBefore) onReconnect();
 				openedBefore = true;
 			};

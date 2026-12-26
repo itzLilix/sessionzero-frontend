@@ -1,8 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
+	useIsFetching,
+	hashKey,
 	useQueryClient,
 	type InfiniteData,
 	type QueryClient,
+	type QueryKey,
 } from "@tanstack/react-query";
 import {
 	ConnectionStatus,
@@ -12,6 +15,8 @@ import {
 	ChatsListKey,
 	MessagesKey,
 	PinnedMessagesKey,
+	removeMessage,
+	upsertMessage,
 	useDeleteMessageMutation,
 	useEditMessageMutation,
 	usePinMessageMutation,
@@ -60,52 +65,6 @@ interface OutgoingAction {
 	messageId?: string;
 }
 
-function upsertMessage(
-	queryClient: QueryClient,
-	chatID: string,
-	incoming: ChatMessage,
-) {
-	queryClient.setQueryData<InfiniteData<MessagePage>>(
-		MessagesKey.chat(chatID),
-		(old) => {
-			if (!old || old.pages.length === 0) return old;
-
-			const optimisticId = incoming.clientNonce
-				? `optimistic-${incoming.clientNonce}`
-				: null;
-
-			let replaced = false;
-			const pages = old.pages.map((page) => ({
-				...page,
-				messages: page.messages.map((m) => {
-					if (
-						m.id === incoming.id ||
-						(optimisticId && m.id === optimisticId)
-					) {
-						replaced = true;
-						return incoming;
-					}
-					return m;
-				}),
-			}));
-
-			if (replaced) return { ...old, pages };
-
-			// Genuinely new message from someone else — pages[0] holds the
-			// newest messages (pagination pages backward via `before`),
-			// so a live message always belongs at the front of page 0.
-			const [latest, ...rest] = pages;
-			return {
-				...old,
-				pages: [
-					{ ...latest, messages: [incoming, ...latest.messages] },
-					...rest,
-				],
-			};
-		},
-	);
-}
-
 function handleEnvelope(
 	queryClient: QueryClient,
 	chatID: string,
@@ -149,11 +108,50 @@ function handleEnvelope(
  * exposes typed senders for each wire action. */
 export function useChatSocket(chatID: string) {
 	const queryClient = useQueryClient();
+
+	const historyFilters = {
+		predicate: ({ queryKey }: { queryKey: QueryKey }) =>
+			[MessagesKey.chat(chatID), PinnedMessagesKey.chat(chatID)].some(
+				(key) => hashKey(key) === hashKey(queryKey),
+			),
+	};
+
+	// A response may have been read from the database before an event that
+	// overtook it, and would overwrite it in the cache. So events that arrive
+	// during a fetch are applied again after it.
+	const overtaking = useRef<WireEnvelope[]>([]);
+	const isFetching = useIsFetching(historyFilters) > 0;
+	useEffect(() => {
+		if (isFetching) return;
+		overtaking.current
+			.splice(0)
+			.filter((envelope) => envelope.chatId === chatID)
+			.forEach((envelope) =>
+				handleEnvelope(queryClient, chatID, envelope),
+			);
+	}, [isFetching, queryClient, chatID]);
+
 	const { status, send: sendRaw } = useReconnectingSocket(
 		`/ws/chats/${chatID}`,
 		{
-			onMessage: (message) =>
-				handleEnvelope(queryClient, chatID, message as WireEnvelope),
+			// Events are only delivered while connected, so whatever happened
+			// before that, on another chat or offline, has to be fetched.
+			onOpen: async () => {
+				// Invalidating alone would settle for a first load in progress,
+				// which may have been read before we were connected.
+				await queryClient.cancelQueries(historyFilters);
+				await queryClient.invalidateQueries(historyFilters);
+			},
+			onMessage: (message) => {
+				const envelope = message as WireEnvelope;
+				handleEnvelope(queryClient, chatID, envelope);
+				// Behind waiting events too, to keep the order.
+				if (
+					overtaking.current.length > 0 ||
+					queryClient.isFetching(historyFilters) > 0
+				)
+					overtaking.current.push(envelope);
+			},
 			onClose: (code) => {
 				if (code !== ACCESS_REVOKED_CLOSE_CODE) return false;
 				// Reconnecting can't succeed; refetching drops the chat from the list.
@@ -438,34 +436,6 @@ export function useComposerSend(chatID: string) {
 		cancelFailed,
 		isSocketConnected: status === ConnectionStatus.Open,
 	};
-}
-
-function removeMessage(
-	queryClient: QueryClient,
-	chatID: string,
-	messageId: string,
-) {
-	let removed: ChatMessage | undefined;
-	queryClient.setQueryData<InfiniteData<MessagePage>>(
-		MessagesKey.chat(chatID),
-		(old) => {
-			if (!old) return old;
-			return {
-				...old,
-				pages: old.pages.map((page) => ({
-					...page,
-					messages: page.messages.filter((m) => {
-						if (m.id === messageId) {
-							removed = m;
-							return false;
-						}
-						return true;
-					}),
-				})),
-			};
-		},
-	);
-	return removed;
 }
 
 function upsertPinnedMessage(

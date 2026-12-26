@@ -5,6 +5,7 @@ import {
 	useQuery,
 	useQueryClient,
 	type InfiniteData,
+	type QueryClient,
 } from "@tanstack/react-query";
 import {
 	createGroupChat,
@@ -89,6 +90,84 @@ export const MessagesKey = {
 		[...MessagesKey.chat(chatID), "one", id] as const,
 };
 
+const OPTIMISTIC_PREFIX = "optimistic-";
+
+export const isOptimistic = (m: ChatMessage) =>
+	m.id.startsWith(OPTIMISTIC_PREFIX);
+
+/** Puts a message into the cached history in place of its earlier version or of
+ * its optimistic copy, or adds it as the newest one. */
+export function upsertMessage(
+	queryClient: QueryClient,
+	chatID: string,
+	incoming: ChatMessage,
+	optimisticId = incoming.clientNonce
+		? `${OPTIMISTIC_PREFIX}${incoming.clientNonce}`
+		: undefined,
+) {
+	queryClient.setQueryData<InfiniteData<MessagePage>>(
+		MessagesKey.chat(chatID),
+		(old) => {
+			if (!old || old.pages.length === 0) return old;
+
+			// A refetch may have brought the saved message next to its
+			// optimistic copy, so only the first match is kept.
+			let replaced = false;
+			const pages = old.pages.map((page) => ({
+				...page,
+				messages: page.messages.flatMap((m) => {
+					if (m.id !== incoming.id && m.id !== optimisticId) return [m];
+					if (replaced) return [];
+					replaced = true;
+					return [incoming];
+				}),
+			}));
+
+			if (replaced) return { ...old, pages };
+
+			// Genuinely new message from someone else — pages[0] holds the
+			// newest messages (pagination pages backward via `before`),
+			// so a live message always belongs at the front of page 0.
+			const [latest, ...rest] = pages;
+			return {
+				...old,
+				pages: [
+					{ ...latest, messages: [incoming, ...latest.messages] },
+					...rest,
+				],
+			};
+		},
+	);
+}
+
+export function removeMessage(
+	queryClient: QueryClient,
+	chatID: string,
+	messageId: string,
+) {
+	let removed: ChatMessage | undefined;
+	queryClient.setQueryData<InfiniteData<MessagePage>>(
+		MessagesKey.chat(chatID),
+		(old) => {
+			if (!old) return old;
+			return {
+				...old,
+				pages: old.pages.map((page) => ({
+					...page,
+					messages: page.messages.filter((m) => {
+						if (m.id === messageId) {
+							removed = m;
+							return false;
+						}
+						return true;
+					}),
+				})),
+			};
+		},
+	);
+	return removed;
+}
+
 export function useMessagesQuery(chatID: string) {
 	const queryClient = useQueryClient();
 	return useInfiniteQuery({
@@ -98,7 +177,17 @@ export function useMessagesQuery(chatID: string) {
 			page.messages.forEach((m) =>
 				queryClient.setQueryData(MessagesKey.one(chatID, m.id), m),
 			);
-			return page;
+			if (pageParam) return page;
+
+			// The server doesn't know the messages still being sent or failed;
+			// a refetch must not wipe them.
+			const unsent =
+				queryClient
+					.getQueryData<InfiniteData<MessagePage>>(
+						MessagesKey.chat(chatID),
+					)
+					?.pages.flatMap((p) => p.messages.filter(isOptimistic)) ?? [];
+			return { ...page, messages: [...unsent, ...page.messages] };
 		},
 		initialPageParam: undefined as string | undefined,
 		getNextPageParam: (lastPage) =>
@@ -165,10 +254,6 @@ export function useSendMessageRest(chatID: string) {
 			await queryClient.cancelQueries({
 				queryKey: MessagesKey.chat(chatID),
 			});
-			const previous = queryClient.getQueryData<
-				InfiniteData<MessagePage>
-			>(MessagesKey.chat(chatID));
-
 			const tempId = `optimistic-${crypto.randomUUID()}`;
 			const optimistic: ChatMessage = {
 				id: tempId,
@@ -197,34 +282,16 @@ export function useSendMessageRest(chatID: string) {
 				},
 			);
 
-			return { previous, tempId };
+			return { tempId };
 		},
 
 		onError: (_err, _body, context) => {
-			if (context?.previous) {
-				queryClient.setQueryData(
-					MessagesKey.chat(chatID),
-					context.previous,
-				);
-			}
+			// Not a rollback to a snapshot: messages may have arrived since.
+			if (context) removeMessage(queryClient, chatID, context.tempId);
 		},
 
 		onSuccess: (saved, _body, context) => {
-			queryClient.setQueryData<InfiniteData<MessagePage>>(
-				MessagesKey.chat(chatID),
-				(old) => {
-					if (!old) return old;
-					return {
-						...old,
-						pages: old.pages.map((page) => ({
-							...page,
-							messages: page.messages.map((m) =>
-								m.id === context?.tempId ? saved : m,
-							),
-						})),
-					};
-				},
-			);
+			upsertMessage(queryClient, chatID, saved, context?.tempId);
 		},
 	});
 }
