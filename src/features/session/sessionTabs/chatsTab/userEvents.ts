@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useReconnectingSocket } from "../../../../api/useReconnectingSocket";
 import type { ChatLastMessage, SessionChats } from "../../../../types/chat";
-import { ChatPermissionsKey, ChatsListKey } from "./queries";
+import { ChatMembersKey, ChatPermissionsKey, ChatsListKey } from "./queries";
 
 // Mirrors chatws/user.go.
 type UserEvent =
@@ -30,6 +30,7 @@ export function useUserEvents(userId: string | undefined) {
 		looked.current.clear();
 		queryClient.invalidateQueries({ queryKey: ChatsListKey.all });
 		queryClient.invalidateQueries({ queryKey: ChatPermissionsKey.all });
+		queryClient.invalidateQueries({ queryKey: ChatMembersKey.all });
 	};
 
 	const onMessage = (message: unknown) => {

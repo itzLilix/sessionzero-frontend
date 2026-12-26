@@ -97,6 +97,50 @@ export function messagePreview(
 	);
 }
 
+type MessageBody = Pick<ChatMessage, "body" | "mentions">;
+
+/** The text of a message in pieces. Those that mention someone have a ref, as it
+ * is in the body, and a username unless it is everyone or an unknown user. */
+export function splitMentions({
+	body,
+	mentions,
+}: MessageBody): { text: string; ref?: string; username?: string }[] {
+	return body
+		.split(/(<@(?:all|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})>)/)
+		.map((text, i) => {
+			if (i % 2 === 0) return { text };
+			if (text === "<@all>") return { text: "@all", ref: text };
+			const username = mentions?.find(
+				(m) => text === `<@${m.id}>`,
+			)?.username;
+			return { text: `@${username ?? "неизвестный"}`, ref: text, username };
+		})
+		.filter((part) => part.text);
+}
+
+export const plainBody = (message: MessageBody) =>
+	splitMentions(message)
+		.map((part) => part.text)
+		.join("");
+
+/** What to edit the message as. References to unknown users stay as they are,
+ * so that saving the text doesn't lose them. */
+export const editableBody = (message: MessageBody) =>
+	splitMentions(message)
+		.map((part) =>
+			part.ref && part.ref !== "<@all>" && !part.username
+				? part.ref
+				: part.text,
+		)
+		.join("");
+
+/** messagePreview for a whole message. */
+export const previewOf = (message: ChatMessage) =>
+	messagePreview(
+		plainBody(message),
+		summarizeAttachments(message.attachments),
+	);
+
 export type ChatLastMessage = {
 	senderId: string;
 	body: string;
@@ -112,10 +156,10 @@ export const ChatRole = {
 export type ChatRole = (typeof ChatRole)[keyof typeof ChatRole];
 
 export type ChatMember = {
-	UserId: string;
-	Role: ChatRole;
-	JoinedAt: string;
-	LastReadId?: string;
+	userId: string;
+	role: ChatRole;
+	joinedAt: string;
+	lastReadId?: string;
 };
 
 export type ReplySnippet = {
@@ -141,10 +185,12 @@ export type MessageAttachment = {
 export type ChatMessage = {
 	id: string;
 	senderId: string;
+	/** Refers to mentioned users as <@id>, and to everyone as <@all>. */
 	body: string;
 	replyTo?: ReplySnippet;
 	attachments?: MessageAttachment[];
-	mentionedUserIds?: string[];
+	/** Those mentioned in the body whose names are known. */
+	mentions?: { id: string; username: string }[];
 	createdAt: string;
 	editedAt?: string;
 	failed?: boolean;

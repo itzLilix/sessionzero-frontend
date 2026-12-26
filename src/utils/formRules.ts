@@ -68,7 +68,7 @@ export const emailRules = rule("email", (value: string) => {
 export const usernameRules = rule("username", (value: string) => {
 	if (value && !/^[A-Za-z0-9_.-]+$/.test(value))
 		return problem("invalid_characters");
-	if (value.toLowerCase() === "me") return problem("reserved");
+	if (["me", "all"].includes(value.toLowerCase())) return problem("reserved");
 	const { min, max } = LIMITS.username;
 	return lengthProblem(value, min, max);
 });

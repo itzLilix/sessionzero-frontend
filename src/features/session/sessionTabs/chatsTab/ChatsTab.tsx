@@ -2,6 +2,7 @@ import {
 	createContext,
 	useContext,
 	useEffect,
+	useId,
 	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
@@ -19,7 +20,10 @@ import type { IUserBrief } from "../../../../types/userCard";
 import {
 	ChatKind,
 	getChatTitle,
+	editableBody,
 	messagePreview,
+	plainBody,
+	previewOf,
 	summarizeAttachments,
 	type ChatSummary,
 	type ChatMessage,
@@ -29,6 +33,7 @@ import {
 	type PinnedMessage,
 } from "../../../../types/chat";
 import {
+	useChatMembersQuery,
 	useFetchChatsListQuery,
 	useMessage,
 	useMessagesQuery,
@@ -41,10 +46,22 @@ import { useComposerSend } from "./socket";
 import EmptyState from "../../../../components/ui/EmptyState";
 import CreateChatModal from "./CreateChatModal";
 import { MessageAttachments, UploadTray } from "./Attachments";
+import MentionSuggestions from "./MentionSuggestions";
+import {
+	isMentioned,
+	mentionAtCaret,
+	mentionOptionId,
+	mentionOptions,
+	type MentionOption,
+} from "./mentions";
+import MessageText from "./MessageText";
 import { useFileDrop } from "./useFileDrop";
 import { useUploads } from "./uploads";
 import CloseButton from "../../../../components/ui/CloseButton";
 import { useInView } from "react-intersection-observer";
+
+/** How long a message stays highlighted. */
+const FLASH_MS = 1200;
 
 type ChatData = {
 	users: Record<string, IUserBrief>;
@@ -417,7 +434,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		setFlashId(id);
 		window.setTimeout(
 			() => setFlashId((cur) => (cur === id ? null : cur)),
-			1200,
+			FLASH_MS,
 		);
 	};
 
@@ -426,7 +443,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 		setReplyTarget({
 			messageId: message.id,
 			senderId: message.senderId,
-			contentPreview: message.body.slice(0, 200),
+			contentPreview: plainBody(message).slice(0, 200),
 			attachments: summarizeAttachments(message.attachments),
 		});
 	};
@@ -579,17 +596,38 @@ function MessageRow({
 	const canPin = permissions?.canPinMessages ?? false;
 	const canDelete = isOwn || (permissions?.canDeleteMessages ?? false);
 
+	// Draws attention to a mention once it comes into sight, each time the chat
+	// is opened.
+	const mentionsMe = !isOwn && isMentioned(message, currentUserId);
+	const [mentionFlash, setMentionFlash] = useState(false);
+	const { ref: mentionRef } = useInView({
+		threshold: 0.1,
+		triggerOnce: true,
+		skip: !mentionsMe,
+		onChange: (seen) => {
+			if (!seen) return;
+			setMentionFlash(true);
+			window.setTimeout(() => setMentionFlash(false), FLASH_MS);
+		},
+	});
+
 	return (
 		<div
 			ref={registerRef}
 			className={clsx(
 				"group relative flex gap-3 p-2 rounded-xl transition-colors",
-				flash
+				flash || mentionFlash
 					? "bg-(--bg-elevated) ring-2 ring-(--accent)"
 					: "bg-(--bg-card) hover:bg-(--bg-elevated)",
 				pending && !message.failed && "opacity-30",
 			)}
 		>
+			{mentionsMe && (
+				<div
+					ref={mentionRef}
+					className="absolute inset-0 pointer-events-none"
+				/>
+			)}
 			<MessageActions
 				failed={failed}
 				pending={pending}
@@ -641,11 +679,7 @@ function MessageRow({
 					users={users}
 					deleted={!!message.replyTo?.deleted}
 				/>
-				{message.body && (
-					<p className="text-(--text-primary) wrap-break-word text-base">
-						{message.body}
-					</p>
-				)}
+				{message.body && <MessageText message={message} />}
 				<MessageAttachments
 					chatId={chatId}
 					attachments={message.attachments}
@@ -692,10 +726,7 @@ function ReplyPreview({
 			</span>
 			<span className="text-(--text-secondary)">
 				{replyToMessage
-					? messagePreview(
-							replyToMessage.body,
-							summarizeAttachments(replyToMessage.attachments),
-						)
+					? previewOf(replyToMessage)
 					: messagePreview(
 							replyTo.contentPreview,
 							replyTo.attachments,
@@ -906,7 +937,69 @@ function Composer({
 	onSent?: () => void;
 }) {
 	const [text, setText] = useState("");
-	const { users } = useChatData();
+	const { users, currentUserId } = useChatData();
+
+	const [caret, setCaret] = useState(0);
+	const [focused, setFocused] = useState(false);
+	const [activeOption, setActiveOption] = useState(0);
+	/** Where the @ is that the suggestions were closed for. */
+	const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+	const suggestionsId = useId();
+
+	const typed = mentionAtCaret(text, caret);
+	const mention =
+		focused && typed && typed.start !== dismissedAt ? typed : null;
+	const { data: members = [] } = useChatMembersQuery(chatId, !!mention);
+	const options = mention
+		? mentionOptions(
+				members
+					.filter((m) => m.userId !== currentUserId)
+					.flatMap((m) => users[m.userId] ?? []),
+				mention.query,
+				!isDirect,
+			)
+		: [];
+	const active = Math.min(activeOption, options.length - 1);
+
+	const caretAfterRef = useRef<number | null>(null);
+	useLayoutEffect(() => {
+		if (caretAfterRef.current === null) return;
+		inputRef.current?.setSelectionRange(
+			caretAfterRef.current,
+			caretAfterRef.current,
+		);
+		caretAfterRef.current = null;
+	}, [text]);
+
+	const pickMention = ({ username }: MentionOption) => {
+		if (!mention) return;
+		const before = `${text.slice(0, mention.start)}@${username} `;
+		caretAfterRef.current = before.length;
+		setText(before + text.slice(caret).replace(/^ /, ""));
+		setCaret(before.length);
+		setActiveOption(0);
+	};
+
+	/** Whether the key was for the suggestions. */
+	const handleSuggestionKey = (key: string) => {
+		if (!mention || options.length === 0) return false;
+		switch (key) {
+			case "ArrowDown":
+				setActiveOption((active + 1) % options.length);
+				return true;
+			case "ArrowUp":
+				setActiveOption((active + options.length - 1) % options.length);
+				return true;
+			case "Enter":
+			case "Tab":
+				pickMention(options[active]);
+				return true;
+			case "Escape":
+				setDismissedAt(mention.start);
+				return true;
+		}
+		return false;
+	};
 
 	const files = useUploads(chatId);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -935,7 +1028,7 @@ function Composer({
 
 	useEffect(() => {
 		if (editTarget) {
-			setText(editTarget.body);
+			setText(editableBody(editTarget));
 			inputRef.current?.focus();
 		} else {
 			handleCancelEdit();
@@ -951,7 +1044,7 @@ function Composer({
 		const trimmed = text.trim();
 		if (!canSubmit) return;
 		if (editTarget) {
-			if (trimmed !== editTarget.body) {
+			if (trimmed !== editableBody(editTarget)) {
 				editMessage(editTarget.id, trimmed);
 			}
 			setText("");
@@ -986,10 +1079,7 @@ function Composer({
 							Редактирование сообщения
 						</p>
 						<p className="text-sm text-(--text-secondary) truncate">
-							{messagePreview(
-								editTarget.body,
-								summarizeAttachments(editTarget.attachments),
-							)}
+							{previewOf(editTarget)}
 						</p>
 					</div>
 					<CloseButton
@@ -1028,7 +1118,16 @@ function Composer({
 					onRetry={files.retry}
 				/>
 			)}
-			<div className="rounded-xl outline outline-(--border) flex items-center gap-2 px-3 h-14 z-2">
+			<div className="relative rounded-xl outline outline-(--border) flex items-center gap-2 px-3 h-14 z-2">
+				{options.length > 0 && (
+					<MentionSuggestions
+						id={suggestionsId}
+						options={options}
+						active={active}
+						onHover={setActiveOption}
+						onPick={pickMention}
+					/>
+				)}
 				{canSendFiles && !isEditing && (
 					<>
 						<ComposerButton
@@ -1050,7 +1149,29 @@ function Composer({
 				)}
 				<input
 					value={text}
-					onChange={(e) => setText(e.target.value)}
+					onChange={(e) => {
+						const { value } = e.target;
+						const at = e.target.selectionStart ?? value.length;
+						setText(value);
+						setCaret(at);
+						setActiveOption(0);
+						if (mentionAtCaret(value, at)?.start !== dismissedAt)
+							setDismissedAt(null);
+					}}
+					onSelect={(e) =>
+						setCaret(e.currentTarget.selectionStart ?? 0)
+					}
+					onFocus={() => setFocused(true)}
+					onBlur={() => setFocused(false)}
+					autoComplete="off"
+					role="combobox"
+					aria-autocomplete="list"
+					aria-expanded={options.length > 0}
+					aria-controls={suggestionsId}
+					aria-activedescendant={
+						options[active] &&
+						mentionOptionId(options[active].username)
+					}
 					onPaste={(e) => {
 						const pasted = [...e.clipboardData.files];
 						// Text copied from an editor may come with its picture.
@@ -1063,6 +1184,10 @@ function Composer({
 						if (canSendFiles && !isEditing) addFiles(pasted);
 					}}
 					onKeyDown={(e) => {
+						if (!e.shiftKey && handleSuggestionKey(e.key)) {
+							e.preventDefault();
+							return;
+						}
 						if (e.key === "Enter") {
 							e.preventDefault();
 							handleSend();
@@ -1170,10 +1295,7 @@ function PinnedBar({
 					</p>
 					<p className="text-sm text-(--text-secondary) truncate">
 						{currentMsg
-							? messagePreview(
-									currentMsg.body,
-									summarizeAttachments(currentMsg.attachments),
-								)
+							? previewOf(currentMsg)
 							: "…"}
 					</p>
 				</div>
@@ -1306,10 +1428,7 @@ function PinnedListPanel({
 									/>
 								)}
 								<p className="text-(--text-primary) wrap-break-word text-base">
-									{messagePreview(
-										m.body,
-										summarizeAttachments(m.attachments),
-									)}
+									{previewOf(m)}
 								</p>
 							</div>
 						</button>

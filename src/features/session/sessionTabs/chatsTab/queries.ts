@@ -10,6 +10,7 @@ import {
 	createGroupChat,
 	deleteMessageRest,
 	editMessageRest,
+	fetchChatMembers,
 	fetchChatPermissions,
 	fetchChatsList,
 	fetchMessageById,
@@ -243,6 +244,21 @@ export function usePermissionsQuery(chatID: string) {
 		// yet to trigger a change mid-session — avoid refetching on
 		// every window focus. Revisit (shorter staleTime or explicit
 		// invalidation) once role/permission editing exists.
+		staleTime: 5 * 60 * 1000,
+	});
+}
+
+export const ChatMembersKey = {
+	all: ["chatMembers"] as const,
+	chat: (chatID: string) => [...ChatMembersKey.all, "chat", chatID] as const,
+};
+
+export function useChatMembersQuery(chatID: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ChatMembersKey.chat(chatID),
+		queryFn: () => fetchChatMembers(chatID),
+		enabled,
+		// useUserEvents reloads them when they change.
 		staleTime: 5 * 60 * 1000,
 	});
 }

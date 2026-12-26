@@ -1,5 +1,6 @@
 import { sessionApi } from "../../../../api/axios";
 import type {
+	ChatMember,
 	ChatMessage,
 	ChatPermissions,
 	ChatSummary,
@@ -132,6 +133,13 @@ export async function sendMessage(
 	const { data } = await sessionApi.post<ChatMessage>(
 		`/chats/${chatID}/messages`,
 		body,
+	);
+	return data;
+}
+
+export async function fetchChatMembers(chatID: string): Promise<ChatMember[]> {
+	const { data } = await sessionApi.get<ChatMember[]>(
+		`/chats/${chatID}/members`,
 	);
 	return data;
 }

@@ -56,7 +56,6 @@ interface OutgoingAction {
 	body?: string;
 	replyToId?: string;
 	attachmentIds?: string[];
-	mentionedUserIds?: string[];
 	clientNonce?: string;
 	messageId?: string;
 }
@@ -175,7 +174,6 @@ export function useChatSocket(chatID: string) {
 				replyToId?: string;
 				attachmentIds?: string[];
 				clientNonce?: string;
-				mentionedUserIds?: string[];
 			},
 		) =>
 			send({
@@ -183,7 +181,6 @@ export function useChatSocket(chatID: string) {
 				body,
 				replyToId: opts?.replyToId,
 				attachmentIds: opts?.attachmentIds,
-				mentionedUserIds: opts?.mentionedUserIds,
 				clientNonce: opts?.clientNonce,
 			}),
 		[send],
