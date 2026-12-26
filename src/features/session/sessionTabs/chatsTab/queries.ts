@@ -271,6 +271,9 @@ export type NewMessage = {
 	clientNonce: string;
 };
 
+// Messages sent at once are sorted by time, so their copies need distinct ones.
+let lastOptimisticAt = 0;
+
 /** The copy shown until the message is saved. */
 export const optimisticMessage = (
 	{ formula, ...message }: NewMessage,
@@ -280,7 +283,9 @@ export const optimisticMessage = (
 	id: optimisticId(message.clientNonce),
 	senderId,
 	roll: formula ? { formula } : undefined,
-	createdAt: new Date().toISOString(),
+	createdAt: new Date(
+		(lastOptimisticAt = Math.max(Date.now(), lastOptimisticAt + 1)),
+	).toISOString(),
 });
 
 export function useSendMessageRest(chatID: string) {
@@ -288,6 +293,8 @@ export function useSendMessageRest(chatID: string) {
 	const { user } = useAuth();
 
 	return useMutation({
+		// One at a time, so that messages are saved in the order sent.
+		scope: { id: `send-${chatID}` },
 		mutationFn: ({
 			body,
 			replyTo,

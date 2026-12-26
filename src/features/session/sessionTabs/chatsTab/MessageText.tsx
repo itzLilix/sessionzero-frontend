@@ -6,7 +6,7 @@ const mentionClass = "text-base text-(--accent) font-bold";
 /** The text of a message with its mentions as links to the profiles. */
 export default function MessageText({ message }: { message: ChatMessage }) {
 	return (
-		<p className="text-(--text-primary) wrap-break-word text-base">
+		<p className="text-(--text-primary) whitespace-pre-wrap wrap-break-word text-base">
 			{splitMentions(message).map((part, i) =>
 				part.username ? (
 					<Link

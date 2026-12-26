@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 	type Ref,
+	type RefObject,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -56,6 +57,7 @@ import {
 	type MentionOption,
 } from "./mentions";
 import MessageText from "./MessageText";
+import { isTooLong, MAX_MESSAGE_LENGTH, splitMessage } from "./messageLength";
 import EventText from "./EventText";
 import RollCard from "./RollCard";
 import RollPanel from "./RollPanel";
@@ -277,7 +279,6 @@ function ChatListItem({
 }
 
 function ChatPreview({ chat }: { chat: ChatSummary }) {
-	const { users, currentUserId } = useChatData();
 	const last = chat.lastMessage;
 	if (!last) {
 		return (
@@ -286,24 +287,40 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 			</p>
 		);
 	}
-	const isDirect = chat.kind === ChatKind.Direct;
-	const sender = last.event
+	return (
+		<p className="truncate text-sm text-(--text-secondary)">
+			<SenderPrefix
+				message={last}
+				isDirect={chat.kind === ChatKind.Direct}
+			/>
+			<SnippetText snippet={{ ...last, contentPreview: last.body }} />
+		</p>
+	);
+}
+
+/** Who wrote the message shown in one line, where that isn't obvious. */
+function SenderPrefix({
+	message: { senderId, event },
+	isDirect,
+}: {
+	message: Pick<ChatMessage, "senderId" | "event">;
+	isDirect: boolean;
+}) {
+	const { users, currentUserId } = useChatData();
+	const sender = event
 		? null
-		: last.senderId === currentUserId
+		: senderId === currentUserId
 			? "Вы"
 			: isDirect
 				? null
-				: displayNameOf(users, last.senderId);
+				: displayNameOf(users, senderId);
 
 	return (
-		<p className="truncate text-sm text-(--text-secondary)">
-			{sender && (
-				<span className="text-(--text-secondary) font-bold">
-					{sender}:{" "}
-				</span>
-			)}
-			<SnippetText snippet={{ ...last, contentPreview: last.body }} />
-		</p>
+		sender && (
+			<span className="text-(--text-secondary) font-bold">
+				{sender}:{" "}
+			</span>
+		)
 	);
 }
 
@@ -515,6 +532,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 					onJump={jumpToMessage}
 					onUnpin={unpin}
 					canUnpin={permissions?.canPinMessages ?? false}
+					isDirect={chat.kind === ChatKind.Direct}
 				/>
 
 				<div
@@ -735,7 +753,7 @@ function MessageRow({
 					size="md"
 				/>
 			</div>
-			<div className="flex flex-col gap-1 w-full">
+			<div className="flex flex-col gap-1 flex-1 min-w-0">
 				<p className="text-base flex items-baseline gap-2 flex-wrap">
 					<AuthorName users={users} id={message.senderId} />
 					<span className="text-(--text-muted) text-sm">
@@ -985,6 +1003,31 @@ function ComposerButton({
 	);
 }
 
+/** Keeps a textarea as tall as its text, up to its max-height. */
+function useAutoHeight(
+	ref: RefObject<HTMLTextAreaElement | null>,
+	text: string,
+) {
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const fit = () => {
+			el.style.height = "auto";
+			el.style.height = `${el.scrollHeight}px`;
+		};
+		fit();
+		// The text wraps anew when the width changes.
+		let width = el.clientWidth;
+		const observer = new ResizeObserver(() => {
+			if (el.clientWidth === width) return;
+			width = el.clientWidth;
+			fit();
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [ref, text]);
+}
+
 type ComposerHandle = {
 	addFiles: (files: File[], problems?: string[]) => void;
 };
@@ -1081,8 +1124,10 @@ function Composer({
 	};
 
 	const files = useUploads(chatId);
-	const inputRef = useRef<HTMLInputElement>(null);
+	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	useAutoHeight(inputRef, text);
 
 	const addFiles: ComposerHandle["addFiles"] = (added, problems) => {
 		files.add(added, problems);
@@ -1096,8 +1141,12 @@ function Composer({
 	const hasFiles = isEditing
 		? !!editTarget.attachments?.length
 		: files.uploads.length > 0;
+	// A new message is split when sent; an edited one can't be.
+	const editTooLong = isEditing && isTooLong(text.trim());
 	const canSubmit =
-		(!!text.trim() || hasFiles) && (isEditing || files.ready);
+		(!!text.trim() || hasFiles) &&
+		(isEditing || files.ready) &&
+		!editTooLong;
 
 	useEffect(() => {
 		if (replyTarget) {
@@ -1130,9 +1179,19 @@ function Composer({
 			onCancelEdit();
 			return;
 		}
-		send({ body: trimmed, replyTo: replyTarget, attachments: files.take() });
+		sendSplit(trimmed, { attachments: files.take() });
 		setText("");
 		onSent?.();
+	};
+
+	/** The reply, files and roll go with the first of the messages. */
+	const sendSplit = (
+		body: string,
+		extra: Pick<NewMessage, "attachments" | "formula">,
+	) => {
+		const [first = "", ...rest] = splitMessage(body);
+		send({ body: first, replyTo: replyTarget, ...extra });
+		rest.forEach((part) => send({ body: part }));
 	};
 
 	const [isRollOpen, setIsRollOpen] = useState(false);
@@ -1141,7 +1200,7 @@ function Composer({
 
 	/** Files picked meanwhile stay for the next message. */
 	const handleRoll = (formula: string) => {
-		send({ body: text.trim(), replyTo: replyTarget, formula });
+		sendSplit(text.trim(), { formula });
 		setText("");
 		onSent?.();
 	};
@@ -1218,7 +1277,12 @@ function Composer({
 					onRetry={files.retry}
 				/>
 			)}
-			<div className="relative rounded-xl outline outline-(--border) flex items-center gap-2 px-3 h-14 z-2">
+			{editTooLong && (
+				<p className="px-3 pb-1 text-sm text-(--error)">
+					Сообщение длиннее {MAX_MESSAGE_LENGTH} символов
+				</p>
+			)}
+			<div className="relative rounded-xl outline outline-(--border) flex items-end gap-2 px-3 min-h-14 z-2">
 				{options.length > 0 && (
 					<MentionSuggestions
 						id={suggestionsId}
@@ -1233,6 +1297,7 @@ function Composer({
 						<ComposerButton
 							icon="attach_file"
 							label="Прикрепить файлы"
+							className="h-14"
 							onClick={() => fileInputRef.current?.click()}
 						/>
 						<input
@@ -1247,7 +1312,8 @@ function Composer({
 						/>
 					</>
 				)}
-				<input
+				<textarea
+					rows={1}
 					value={text}
 					onChange={(e) => {
 						const { value } = e.target;
@@ -1288,7 +1354,12 @@ function Composer({
 							e.preventDefault();
 							return;
 						}
-						if (e.key === "Enter") {
+						// Shift+Enter breaks the line.
+						if (
+							e.key === "Enter" &&
+							!e.shiftKey &&
+							!e.nativeEvent.isComposing
+						) {
 							e.preventDefault();
 							handleSend();
 						}
@@ -1309,13 +1380,14 @@ function Composer({
 						}
 					}}
 					placeholder={isEditing ? "Изменить сообщение" : "Сообщение"}
-					className="flex-1 min-w-0 bg-transparent text-(--text-primary) placeholder:text-(--text-muted) focus:outline-none py-1"
+					className="flex-1 min-w-0 max-h-48 resize-none bg-transparent text-(--text-primary) placeholder:text-(--text-muted) focus:outline-none py-4 leading-6"
 					ref={inputRef}
 				/>
 				{!isEditing && (
 					<ComposerButton
 						icon="casino"
 						label={t("open")}
+						className="h-14"
 						onClick={() => setIsRollOpen(!isRollOpen)}
 						aria-expanded={isRollOpen}
 						aria-controls={isRollOpen ? rollPanelId : undefined}
@@ -1324,6 +1396,7 @@ function Composer({
 				<ComposerButton
 					icon={isEditing ? "check" : "send"}
 					label={isEditing ? "Сохранить" : "Отправить"}
+					className="h-14"
 					onClick={handleSend}
 					disabled={!canSubmit}
 				/>
@@ -1350,6 +1423,7 @@ function PinnedBar({
 	onJump,
 	onUnpin,
 	canUnpin,
+	isDirect,
 }: {
 	pinnedMessages: PinnedMessage[];
 	chatId: string;
@@ -1357,6 +1431,7 @@ function PinnedBar({
 	onJump: (id: string) => void;
 	onUnpin: (messageId: string) => void;
 	canUnpin: boolean;
+	isDirect: boolean;
 }) {
 	const [index, setIndex] = useState(0);
 	const [panelOpen, setPanelOpen] = useState(false);
@@ -1397,7 +1472,13 @@ function PinnedBar({
 					</p>
 					<p className="text-sm text-(--text-secondary) truncate">
 						{currentMsg ? (
-							<SnippetText snippet={snippetOf(currentMsg)} />
+							<>
+								<SenderPrefix
+									message={currentMsg}
+									isDirect={isDirect}
+								/>
+								<SnippetText snippet={snippetOf(currentMsg)} />
+							</>
 						) : (
 							"…"
 						)}
@@ -1510,7 +1591,7 @@ function PinnedListPanel({
 									/>
 								</div>
 							)}
-							<div className="flex flex-col gap-1 w-full">
+							<div className="flex flex-col gap-1 flex-1 min-w-0">
 								<p className="text-base flex items-baseline gap-2 flex-wrap">
 									{m.event ? (
 										<span className="text-(--text-secondary) font-bold">
