@@ -45,7 +45,8 @@ export function useUserEvents(userId: string | undefined) {
 			(old) => {
 				if (!old?.chats.some((c) => c.id === chatId)) return old;
 				if (!payload) return old;
-				complete = !!old.users[payload.lastMessage.senderId];
+				const { event, senderId } = payload.lastMessage;
+				complete = !!event || !!old.users[senderId];
 				return {
 					...old,
 					chats: old.chats

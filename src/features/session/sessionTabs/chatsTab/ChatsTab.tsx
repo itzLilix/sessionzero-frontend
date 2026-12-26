@@ -23,9 +23,8 @@ import {
 	getChatTitle,
 	editableBody,
 	messagePreview,
-	plainBody,
-	previewOf,
-	summarizeAttachments,
+	snippetOf,
+	type ChatEvent,
 	type ChatSummary,
 	type ChatMessage,
 	type ReplySnippet,
@@ -57,6 +56,7 @@ import {
 	type MentionOption,
 } from "./mentions";
 import MessageText from "./MessageText";
+import EventText from "./EventText";
 import RollCard from "./RollCard";
 import RollPanel from "./RollPanel";
 import { useFileDrop } from "./useFileDrop";
@@ -116,6 +116,25 @@ function AuthorName({
 			{displayNameOf(users, id)}
 		</Link>
 	);
+}
+
+/** One line of a message. */
+function SnippetText({
+	snippet: { contentPreview, attachments, roll, event },
+}: {
+	snippet: Pick<
+		ReplySnippet,
+		"contentPreview" | "attachments" | "roll" | "event"
+	>;
+}) {
+	if (event) return <EventText event={event} />;
+	return messagePreview(contentPreview, attachments, roll);
+}
+
+function SnippetAuthor({ snippet }: { snippet: ReplySnippet }) {
+	const { users } = useChatData();
+	const { t } = useTranslation("chatEvents");
+	return snippet.event ? t("title") : displayNameOf(users, snippet.senderId);
 }
 
 function formatMessageTime(iso: string): string {
@@ -268,8 +287,9 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 		);
 	}
 	const isDirect = chat.kind === ChatKind.Direct;
-	const sender =
-		last.senderId === currentUserId
+	const sender = last.event
+		? null
+		: last.senderId === currentUserId
 			? "Вы"
 			: isDirect
 				? null
@@ -282,7 +302,7 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 					{sender}:{" "}
 				</span>
 			)}
-			{messagePreview(last.body, last.attachments, last.roll)}
+			<SnippetText snippet={{ ...last, contentPreview: last.body }} />
 		</p>
 	);
 }
@@ -444,13 +464,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 
 	const handleReply = (message: ChatMessage) => {
 		setEditTarget(undefined);
-		setReplyTarget({
-			messageId: message.id,
-			senderId: message.senderId,
-			contentPreview: plainBody(message).slice(0, 200),
-			attachments: summarizeAttachments(message.attachments),
-			roll: message.roll,
-		});
+		setReplyTarget(snippetOf(message));
 	};
 
 	const handleEdit = (message: ChatMessage) => {
@@ -518,26 +532,38 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 						{messagesQuery.hasNextPage && (
 							<div ref={viewRef} className="h-1" />
 						)}
-						{sortedMessages.map((m) => (
-							<MessageRow
-								key={m.id}
-								message={m}
-								flash={flashId === m.id}
-								isPinned={pinnedIds.has(m.id)}
-								permissions={permissions}
-								onJump={jumpToMessage}
-								onReply={handleReply}
-								onEdit={handleEdit}
-								onPinToggle={handlePinToggle}
-								onDelete={handleDelete}
-								onRetry={retry}
-								onCancel={cancelFailed}
-								registerRef={(el) => {
+						{sortedMessages.map((m) => {
+							const row = {
+								flash: flashId === m.id,
+								isPinned: pinnedIds.has(m.id),
+								permissions,
+								onReply: handleReply,
+								onPinToggle: handlePinToggle,
+								registerRef: (el: HTMLDivElement | null) => {
 									if (el) rowRefs.current.set(m.id, el);
 									else rowRefs.current.delete(m.id);
-								}}
-							/>
-						))}
+								},
+							};
+							return m.event ? (
+								<EventRow
+									key={m.id}
+									message={m}
+									event={m.event}
+									{...row}
+								/>
+							) : (
+								<MessageRow
+									key={m.id}
+									message={m}
+									onJump={jumpToMessage}
+									onEdit={handleEdit}
+									onDelete={handleDelete}
+									onRetry={retry}
+									onCancel={cancelFailed}
+									{...row}
+								/>
+							);
+						})}
 					</div>
 				</div>
 
@@ -557,6 +583,58 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 				/>
 			</div>
 		</CurrentChatContext.Provider>
+	);
+}
+
+function EventRow({
+	message,
+	event,
+	permissions,
+	flash,
+	isPinned,
+	onReply,
+	onPinToggle,
+	registerRef,
+}: {
+	message: ChatMessage;
+	event: ChatEvent;
+	permissions?: ChatPermissions;
+	flash?: boolean;
+	isPinned?: boolean;
+	onReply: (message: ChatMessage) => void;
+	onPinToggle: (message: ChatMessage) => void;
+	registerRef?: (el: HTMLDivElement | null) => void;
+}) {
+	return (
+		<div
+			ref={registerRef}
+			className={clsx(
+				"group relative px-2 py-1 rounded-xl transition-colors text-center text-sm text-(--text-secondary) wrap-anywhere",
+				flash
+					? "bg-(--bg-elevated) ring-2 ring-(--accent)"
+					: "hover:bg-(--bg-elevated)",
+			)}
+		>
+			<MessageActions
+				isPinned={isPinned}
+				canReply={permissions?.canSendMessages ?? true}
+				canPin={permissions?.canPinMessages ?? false}
+				onReply={() => onReply(message)}
+				onPinToggle={() => onPinToggle(message)}
+			/>
+			<EventText
+				event={event}
+				renderUser={(id) => (
+					<AuthorName users={event.users ?? {}} id={id} />
+				)}
+			/>
+			<span className="ml-2 text-xs text-(--text-muted) whitespace-nowrap">
+				{formatMessageTime(message.createdAt)}
+			</span>
+			{isPinned && (
+				<Icon name="push_pin" className="ml-2 text-sm! text-(--text-muted) align-middle" />
+			)}
+		</div>
 	);
 }
 
@@ -683,7 +761,6 @@ function MessageRow({
 				<ReplyPreview
 					replyTo={replyTo}
 					onJump={onJump}
-					users={users}
 					deleted={!!message.replyTo?.deleted}
 				/>
 				{message.body && <MessageText message={message} />}
@@ -703,12 +780,10 @@ function MessageRow({
 function ReplyPreview({
 	replyTo,
 	onJump,
-	users,
 	deleted,
 }: {
 	replyTo?: ReplySnippet;
 	onJump?: (id: string) => void;
-	users: Record<string, IUserBrief>;
 	deleted?: boolean;
 }) {
 	const chatId = useCurrentChatId();
@@ -732,24 +807,20 @@ function ReplyPreview({
 			className="text-left text-base text-(--text-secondary) w-full border-l-2 border-(--border) hover:border-(--accent) pl-3 truncate cursor-pointer transition-colors hover:text-(--accent)"
 		>
 			<span className="font-bold flex flex-col gap-1">
-				{displayNameOf(users, replyTo.senderId)}
+				<SnippetAuthor snippet={replyTo} />
 			</span>
 			<span className="text-(--text-secondary)">
-				{replyToMessage
-					? previewOf(replyToMessage)
-					: messagePreview(
-							replyTo.contentPreview,
-							replyTo.attachments,
-							replyTo.roll,
-						)}
+				<SnippetText
+					snippet={replyToMessage ? snippetOf(replyToMessage) : replyTo}
+				/>
 			</span>
 		</button>
 	);
 }
 
 function MessageActions({
-	failed,
-	pending,
+	failed = false,
+	pending = false,
 	isPinned,
 	canReply,
 	canEdit,
@@ -762,19 +833,19 @@ function MessageActions({
 	onRetry,
 	onCancel,
 }: {
-	failed: boolean;
-	pending: boolean;
+	failed?: boolean;
+	pending?: boolean;
 	isPinned?: boolean;
 	canReply?: boolean;
 	canEdit?: boolean;
 	canPin?: boolean;
 	canDelete?: boolean;
-	onReply: () => void;
-	onEdit: () => void;
-	onPinToggle: () => void;
-	onDelete: () => void;
-	onRetry: () => void;
-	onCancel: () => void;
+	onReply?: () => void;
+	onEdit?: () => void;
+	onPinToggle?: () => void;
+	onDelete?: () => void;
+	onRetry?: () => void;
+	onCancel?: () => void;
 }) {
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -789,7 +860,7 @@ function MessageActions({
 					label="Подтвердить удаление"
 					className="hover:text-(--error)!"
 					action={() => {
-						onDelete();
+						onDelete?.();
 						setConfirmingDelete(false);
 					}}
 				/>
@@ -1111,7 +1182,7 @@ function Composer({
 							Редактирование сообщения
 						</p>
 						<p className="text-sm text-(--text-secondary) truncate">
-							{previewOf(editTarget)}
+							<SnippetText snippet={snippetOf(editTarget)} />
 						</p>
 					</div>
 					<CloseButton
@@ -1125,14 +1196,10 @@ function Composer({
 					<div className="flex items-center gap-2 px-3 py-2 mb-1 ml-4 mr-2 rounded-md border border-(--border) bg-(--bg-elevated) relative before:absolute before:inset-y-0 before:-left-2 before:w-1  before:bg-(--accent) before:rounded-lg">
 						<div className="min-w-0 flex-1">
 							<p className="text-base text-(--accent) font-bold">
-								{displayNameOf(users, replyTarget.senderId)}
+								<SnippetAuthor snippet={replyTarget} />
 							</p>
 							<p className="text-sm text-(--text-secondary) truncate">
-								{messagePreview(
-									replyTarget.contentPreview,
-									replyTarget.attachments,
-									replyTarget.roll,
-								)}
+								<SnippetText snippet={replyTarget} />
 							</p>
 						</div>
 						<CloseButton
@@ -1329,9 +1396,11 @@ function PinnedBar({
 							` ${index + 1}/${pinnedMessages.length}`}
 					</p>
 					<p className="text-sm text-(--text-secondary) truncate">
-						{currentMsg
-							? previewOf(currentMsg)
-							: "…"}
+						{currentMsg ? (
+							<SnippetText snippet={snippetOf(currentMsg)} />
+						) : (
+							"…"
+						)}
 					</p>
 				</div>
 			</button>
@@ -1432,19 +1501,27 @@ function PinnedListPanel({
 							onClick={() => onSelect(m.id)}
 							className="min-w-0 flex-1 text-left cursor-pointer flex items-center gap-3  rounded-xl transition-colors"
 						>
-							<div className="shrink-0">
-								<AvatarImage
-									src={users[m.senderId]?.avatarUrl}
-									alt={users[m.senderId]?.username ?? "?"}
-									size="md"
-								/>
-							</div>
+							{!m.event && (
+								<div className="shrink-0">
+									<AvatarImage
+										src={users[m.senderId]?.avatarUrl}
+										alt={users[m.senderId]?.username ?? "?"}
+										size="md"
+									/>
+								</div>
+							)}
 							<div className="flex flex-col gap-1 w-full">
 								<p className="text-base flex items-baseline gap-2 flex-wrap">
-									<AuthorName
-										users={users}
-										id={m.senderId}
-									/>
+									{m.event ? (
+										<span className="text-(--text-secondary) font-bold">
+											<SnippetAuthor snippet={snippetOf(m)} />
+										</span>
+									) : (
+										<AuthorName
+											users={users}
+											id={m.senderId}
+										/>
+									)}
 									<span className="text-(--text-muted) text-sm">
 										{formatMessageTime(m.createdAt)}
 									</span>
@@ -1458,12 +1535,11 @@ function PinnedListPanel({
 									<ReplyPreview
 										replyTo={m.replyTo}
 										onJump={onSelect}
-										users={users}
 										deleted={m.replyTo.deleted}
 									/>
 								)}
 								<p className="text-(--text-primary) wrap-break-word text-base">
-									{previewOf(m)}
+									<SnippetText snippet={snippetOf(m)} />
 								</p>
 							</div>
 						</button>

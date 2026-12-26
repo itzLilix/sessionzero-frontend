@@ -107,6 +107,37 @@ export type MessageRoll = RollSummary & { terms?: RollTerm[] };
 const rollText = ({ formula, total }: RollSummary) =>
 	`🎲 ${formula}${total === undefined ? "" : ` = ${total}`}`;
 
+/** What a message from the system tells about. Mirrors dtos.ChatEvent. */
+export type ChatEvent = {
+	type:
+		| "session_started"
+		| "session_completed"
+		| "session_cancelled"
+		| "session_reopened"
+		| "session_rescheduled"
+		| "session_relocated"
+		| "session_tied"
+		| "session_untied"
+		| "player_joined"
+		| "player_added"
+		| "player_left"
+		| "player_kicked"
+		| "group_created"
+		| "member_added"
+		| "member_left"
+		| "member_removed";
+	actorId?: string;
+	userIds?: string[];
+	/** Set where the chat has several sessions. */
+	sessionTitle?: string;
+	from?: string;
+	to?: string;
+	format?: "online" | "offline";
+	address?: string;
+	/** Those involved whose names are known. */
+	users?: Record<string, IUserBrief>;
+};
+
 /** What stands for a message where only one line of it fits. */
 export function messagePreview(
 	body?: string,
@@ -155,19 +186,21 @@ export const editableBody = (message: MessageBody) =>
 		)
 		.join("");
 
-/** messagePreview for a whole message. */
-export const previewOf = (message: ChatMessage) =>
-	messagePreview(
-		plainBody(message),
-		summarizeAttachments(message.attachments),
-		message.roll,
-	);
+export const snippetOf = (message: ChatMessage): ReplySnippet => ({
+	messageId: message.id,
+	senderId: message.senderId,
+	contentPreview: plainBody(message).slice(0, 200),
+	attachments: summarizeAttachments(message.attachments),
+	roll: message.roll,
+	event: message.event,
+});
 
 export type ChatLastMessage = {
 	senderId: string;
 	body: string;
 	attachments?: AttachmentSummary;
 	roll?: RollSummary;
+	event?: ChatEvent;
 };
 
 export const ChatRole = {
@@ -191,6 +224,7 @@ export type ReplySnippet = {
 	contentPreview?: string;
 	attachments?: AttachmentSummary;
 	roll?: RollSummary;
+	event?: ChatEvent;
 	deleted?: boolean;
 };
 
@@ -208,7 +242,10 @@ export type MessageAttachment = {
 
 export type ChatMessage = {
 	id: string;
+	/** Empty for an event. */
 	senderId: string;
+	/** Makes the message one from the system, without anything else. */
+	event?: ChatEvent;
 	/** Refers to mentioned users as <@id>, and to everyone as <@all>. */
 	body: string;
 	replyTo?: ReplySnippet;
