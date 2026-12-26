@@ -71,6 +71,8 @@ export type SendMessageBody = {
 	body: string;
 	replyToId?: string;
 	attachmentIds?: string[];
+	/** The same one when sending again, so that it isn't saved twice. */
+	clientNonce?: string;
 };
 
 /** Uploads a file for a message still to be sent. */

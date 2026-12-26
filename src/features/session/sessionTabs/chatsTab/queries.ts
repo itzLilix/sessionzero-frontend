@@ -92,6 +92,9 @@ export const MessagesKey = {
 
 const OPTIMISTIC_PREFIX = "optimistic-";
 
+export const optimisticId = (clientNonce: string) =>
+	OPTIMISTIC_PREFIX + clientNonce;
+
 export const isOptimistic = (m: ChatMessage) =>
 	m.id.startsWith(OPTIMISTIC_PREFIX);
 
@@ -101,10 +104,8 @@ export function upsertMessage(
 	queryClient: QueryClient,
 	chatID: string,
 	incoming: ChatMessage,
-	optimisticId = incoming.clientNonce
-		? `${OPTIMISTIC_PREFIX}${incoming.clientNonce}`
-		: undefined,
 ) {
+	const tempId = incoming.clientNonce && optimisticId(incoming.clientNonce);
 	queryClient.setQueryData<InfiniteData<MessagePage>>(
 		MessagesKey.chat(chatID),
 		(old) => {
@@ -116,7 +117,7 @@ export function upsertMessage(
 			const pages = old.pages.map((page) => ({
 				...page,
 				messages: page.messages.flatMap((m) => {
-					if (m.id !== incoming.id && m.id !== optimisticId) return [m];
+					if (m.id !== incoming.id && m.id !== tempId) return [m];
 					if (replaced) return [];
 					replaced = true;
 					return [incoming];
@@ -135,6 +136,31 @@ export function upsertMessage(
 					{ ...latest, messages: [incoming, ...latest.messages] },
 					...rest,
 				],
+			};
+		},
+	);
+}
+
+/** Offers to send an optimistic message again, if it still is one. */
+export function markFailed(
+	queryClient: QueryClient,
+	chatID: string,
+	clientNonce: string,
+) {
+	const tempId = optimisticId(clientNonce);
+	queryClient.setQueryData<InfiniteData<MessagePage>>(
+		MessagesKey.chat(chatID),
+		(old) => {
+			if (!old?.pages.some((p) => p.messages.some((m) => m.id === tempId)))
+				return old;
+			return {
+				...old,
+				pages: old.pages.map((page) => ({
+					...page,
+					messages: page.messages.map((m) =>
+						m.id === tempId ? { ...m, failed: true } : m,
+					),
+				})),
 			};
 		},
 	);
@@ -180,13 +206,19 @@ export function useMessagesQuery(chatID: string) {
 			if (pageParam) return page;
 
 			// The server doesn't know the messages still being sent or failed;
-			// a refetch must not wipe them.
+			// a refetch must not wipe them. Those it does know only missed
+			// their confirmation.
+			const saved = new Set(page.messages.map((m) => m.clientNonce));
 			const unsent =
 				queryClient
 					.getQueryData<InfiniteData<MessagePage>>(
 						MessagesKey.chat(chatID),
 					)
-					?.pages.flatMap((p) => p.messages.filter(isOptimistic)) ?? [];
+					?.pages.flatMap((p) =>
+						p.messages.filter(
+							(m) => isOptimistic(m) && !saved.has(m.clientNonce),
+						),
+					) ?? [];
 			return { ...page, messages: [...unsent, ...page.messages] };
 		},
 		initialPageParam: undefined as string | undefined,
@@ -239,60 +271,41 @@ export function useSendMessageRest(chatID: string) {
 			body,
 			replyTo,
 			attachments,
+			clientNonce,
 		}: {
 			body: string;
 			replyTo?: ReplySnippet;
 			attachments?: MessageAttachment[];
+			clientNonce: string;
 		}) =>
 			sendMessage(chatID, {
 				body,
 				replyToId: replyTo?.messageId,
 				attachmentIds: attachments?.map((a) => a.id),
+				clientNonce,
 			}),
 
-		onMutate: async ({ body, replyTo, attachments }) => {
+		onMutate: async ({ body, replyTo, attachments, clientNonce }) => {
 			await queryClient.cancelQueries({
 				queryKey: MessagesKey.chat(chatID),
 			});
-			const tempId = `optimistic-${crypto.randomUUID()}`;
-			const optimistic: ChatMessage = {
-				id: tempId,
+			upsertMessage(queryClient, chatID, {
+				id: optimisticId(clientNonce),
 				senderId: user?.id ?? "",
-				body: body,
-				replyTo: replyTo,
+				body,
+				replyTo,
 				attachments,
 				createdAt: new Date().toISOString(),
-			};
-
-			queryClient.setQueryData<InfiniteData<MessagePage>>(
-				MessagesKey.chat(chatID),
-				(old) => {
-					if (!old || old.pages.length === 0) return old;
-					const [latest, ...rest] = old.pages;
-					return {
-						...old,
-						pages: [
-							{
-								...latest,
-								messages: [optimistic, ...latest.messages],
-							},
-							...rest,
-						],
-					};
-				},
-			);
-
-			return { tempId };
+				clientNonce,
+			});
 		},
 
-		onError: (_err, _body, context) => {
-			// Not a rollback to a snapshot: messages may have arrived since.
-			if (context) removeMessage(queryClient, chatID, context.tempId);
-		},
+		// Kept, since it may have been saved with only the response lost;
+		// sending it again is then safe, unlike typing it anew.
+		onError: (_err, { clientNonce }) =>
+			markFailed(queryClient, chatID, clientNonce),
 
-		onSuccess: (saved, _body, context) => {
-			upsertMessage(queryClient, chatID, saved, context?.tempId);
-		},
+		onSuccess: (saved) => upsertMessage(queryClient, chatID, saved),
 	});
 }
 

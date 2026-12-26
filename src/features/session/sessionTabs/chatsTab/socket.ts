@@ -15,6 +15,8 @@ import {
 	ChatsListKey,
 	MessagesKey,
 	PinnedMessagesKey,
+	markFailed,
+	optimisticId,
 	removeMessage,
 	upsertMessage,
 	useDeleteMessageMutation,
@@ -218,9 +220,8 @@ export function useChatSocket(chatID: string) {
 }
 
 /** Composer-facing send: socket when connected, REST fallback otherwise,
- * same optimistic-append UX either way. Reconciliation differs by path —
- * socket replies are matched by clientNonce (no real id exists yet when
- * we send), REST replies are matched by the mutation's own tempId. */
+ * same optimistic-append UX either way. Either way the optimistic
+ * copy is matched with the saved message by clientNonce. */
 export function useComposerSend(chatID: string) {
 	const queryClient = useQueryClient();
 	const { user } = useAuth();
@@ -243,16 +244,19 @@ export function useComposerSend(chatID: string) {
 			body: string,
 			replyTo?: ReplySnippet,
 			attachments?: MessageAttachment[],
+			nonce: string = crypto.randomUUID(),
 		) => {
-			if (status !== ConnectionStatus.Open) {
-				restMutation.mutate({ body, replyTo, attachments });
-				return;
-			}
+			const viaRest = () =>
+				restMutation.mutate({
+					body,
+					replyTo,
+					attachments,
+					clientNonce: nonce,
+				});
+			if (status !== ConnectionStatus.Open) return viaRest();
 
-			const nonce = crypto.randomUUID();
-			const tempId = `optimistic-${nonce}`;
 			const optimistic: ChatMessage = {
-				id: tempId,
+				id: optimisticId(nonce),
 				senderId: user?.id ?? "",
 				body: body,
 				createdAt: new Date().toISOString(),
@@ -270,34 +274,17 @@ export function useComposerSend(chatID: string) {
 			});
 			if (!sent) {
 				// Reported open but the send call itself failed synchronously
-				// (rare) — drop the optimistic entry's socket path, retry REST.
-				restMutation.mutate({ body, replyTo, attachments });
-				return;
+				// (rare) — go on with the same optimistic entry over REST.
+				return viaRest();
 			}
 
 			// Backend has no reject frame yet (see chatws.Client.handleMessage
 			// — a rejected send is just logged and dropped). Without this,
 			// a declined message sits in "sending" state forever.
-			window.setTimeout(() => {
-				queryClient.setQueryData<InfiniteData<MessagePage>>(
-					MessagesKey.chat(chatID),
-					(old) => {
-						if (!old) return old;
-						let stillPending = false;
-						const pages = old.pages.map((page) => ({
-							...page,
-							messages: page.messages.map((m) => {
-								if (m.id === tempId) {
-									stillPending = true;
-									return { ...m, failed: true };
-								}
-								return m;
-							}),
-						}));
-						return stillPending ? { ...old, pages } : old;
-					},
-				);
-			}, SEND_TIMEOUT_MS);
+			window.setTimeout(
+				() => markFailed(queryClient, chatID, nonce),
+				SEND_TIMEOUT_MS,
+			);
 		},
 		[status, sendViaSocket, restMutation, queryClient, chatID, user?.id],
 	);
@@ -415,15 +402,17 @@ export function useComposerSend(chatID: string) {
 
 	const retry = useCallback(
 		(message: ChatMessage) => {
-			// Drop the failed optimistic entry, then resend as a fresh
-			// attempt (new tempId/nonce) — simpler and more correct than
-			// trying to reuse the old id, since the old one may already
-			// be tangled up in a stale timeout closure from the first
-			// attempt.
-			removeMessage(queryClient, chatID, message.id);
-			send(message.body, message.replyTo, message.attachments);
+			// The server may have saved it with only the confirmation lost; by
+			// the same nonce it recognizes that instead of saving it twice.
+			// The first attempt's timeout has passed, or it wouldn't be failed.
+			send(
+				message.body,
+				message.replyTo,
+				message.attachments,
+				message.clientNonce,
+			);
 		},
-		[queryClient, chatID, send],
+		[send],
 	);
 
 	return {
