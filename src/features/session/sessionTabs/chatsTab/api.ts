@@ -71,6 +71,8 @@ export type SendMessageBody = {
 	body: string;
 	replyToId?: string;
 	attachmentIds?: string[];
+	/** Makes the message a dice roll. */
+	formula?: string;
 	/** The same one when sending again, so that it isn't saved twice. */
 	clientNonce?: string;
 };

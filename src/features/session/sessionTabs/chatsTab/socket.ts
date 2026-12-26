@@ -16,7 +16,7 @@ import {
 	MessagesKey,
 	PinnedMessagesKey,
 	markFailed,
-	optimisticId,
+	optimisticMessage,
 	removeMessage,
 	upsertMessage,
 	useDeleteMessageMutation,
@@ -24,15 +24,11 @@ import {
 	usePinMessageMutation,
 	useSendMessageRest,
 	useUnpinMessageMutation,
+	type NewMessage,
 } from "./queries";
 import type { MessagePage } from "./api";
 import useAuth from "../../../auth/useAuth";
-import type {
-	ChatMessage,
-	MessageAttachment,
-	PinnedMessage,
-	ReplySnippet,
-} from "../../../../types/chat";
+import type { ChatMessage, PinnedMessage } from "../../../../types/chat";
 
 const SEND_TIMEOUT_MS = 5000;
 // chatws.CloseAccessRevoked on the backend.
@@ -63,6 +59,7 @@ interface OutgoingAction {
 	body?: string;
 	replyToId?: string;
 	attachmentIds?: string[];
+	formula?: string;
 	clientNonce?: string;
 	messageId?: string;
 }
@@ -173,6 +170,7 @@ export function useChatSocket(chatID: string) {
 			opts?: {
 				replyToId?: string;
 				attachmentIds?: string[];
+				formula?: string;
 				clientNonce?: string;
 			},
 		) =>
@@ -181,6 +179,7 @@ export function useChatSocket(chatID: string) {
 				body,
 				replyToId: opts?.replyToId,
 				attachmentIds: opts?.attachmentIds,
+				formula: opts?.formula,
 				clientNonce: opts?.clientNonce,
 			}),
 		[send],
@@ -240,37 +239,25 @@ export function useComposerSend(chatID: string) {
 	const deleteMutation = useDeleteMessageMutation(chatID);
 
 	const send = useCallback(
-		(
-			body: string,
-			replyTo?: ReplySnippet,
-			attachments?: MessageAttachment[],
-			nonce: string = crypto.randomUUID(),
-		) => {
-			const viaRest = () =>
-				restMutation.mutate({
-					body,
-					replyTo,
-					attachments,
-					clientNonce: nonce,
-				});
+		({
+			clientNonce = crypto.randomUUID(),
+			...content
+		}: Omit<NewMessage, "clientNonce"> & { clientNonce?: string }) => {
+			const message: NewMessage = { ...content, clientNonce };
+			const viaRest = () => restMutation.mutate(message);
 			if (status !== ConnectionStatus.Open) return viaRest();
 
-			const optimistic: ChatMessage = {
-				id: optimisticId(nonce),
-				senderId: user?.id ?? "",
-				body: body,
-				createdAt: new Date().toISOString(),
-				clientNonce: nonce,
-				replyTo: replyTo,
-				attachments,
-			};
+			upsertMessage(
+				queryClient,
+				chatID,
+				optimisticMessage(message, user?.id),
+			);
 
-			upsertMessage(queryClient, chatID, optimistic);
-
-			const sent = sendViaSocket(body, {
-				replyToId: replyTo?.messageId,
-				attachmentIds: attachments?.map((a) => a.id),
-				clientNonce: nonce,
+			const sent = sendViaSocket(message.body, {
+				replyToId: message.replyTo?.messageId,
+				attachmentIds: message.attachments?.map((a) => a.id),
+				formula: message.formula,
+				clientNonce,
 			});
 			if (!sent) {
 				// Reported open but the send call itself failed synchronously
@@ -282,7 +269,7 @@ export function useComposerSend(chatID: string) {
 			// — a rejected send is just logged and dropped). Without this,
 			// a declined message sits in "sending" state forever.
 			window.setTimeout(
-				() => markFailed(queryClient, chatID, nonce),
+				() => markFailed(queryClient, chatID, clientNonce),
 				SEND_TIMEOUT_MS,
 			);
 		},
@@ -405,12 +392,13 @@ export function useComposerSend(chatID: string) {
 			// The server may have saved it with only the confirmation lost; by
 			// the same nonce it recognizes that instead of saving it twice.
 			// The first attempt's timeout has passed, or it wouldn't be failed.
-			send(
-				message.body,
-				message.replyTo,
-				message.attachments,
-				message.clientNonce,
-			);
+			send({
+				body: message.body,
+				replyTo: message.replyTo,
+				attachments: message.attachments,
+				formula: message.roll?.formula,
+				clientNonce: message.clientNonce,
+			});
 		},
 		[send],
 	);

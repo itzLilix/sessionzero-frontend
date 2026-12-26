@@ -28,7 +28,7 @@ export default function MentionSuggestions({
 			id={id}
 			role="listbox"
 			aria-label="Кого упомянуть"
-			className="absolute bottom-full left-2 mb-2 min-w-60 w-1/2 max-w-[calc(100%-1rem)] max-h-64 overflow-y-auto rounded-xl border border-(--border) bg-(--bg-surface) shadow-lg z-10 flex flex-col p-1"
+			className="absolute bottom-full left-2 mb-2 min-w-60 w-[calc(50%-0.75rem)] max-w-[calc(100%-1rem)] max-h-64 overflow-y-auto rounded-xl border border-(--border) bg-(--bg-surface) shadow-lg z-10 flex flex-col p-1"
 		>
 			{options.map((option, i) => (
 				<div

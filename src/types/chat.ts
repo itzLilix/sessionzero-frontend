@@ -87,14 +87,35 @@ function attachmentsText({ count, kind, fileName }: AttachmentSummary) {
 	return `${count} ${FILES_PLURAL[pluralRules.select(count)] ?? "файлов"}`;
 }
 
+export type RollTerm = {
+	negative?: boolean;
+	constant?: number;
+	/** Missing for a constant. */
+	sides?: number;
+	/** Dropped dice don't count towards the total. */
+	dice?: { value: number; dropped?: boolean }[];
+};
+
+export type RollSummary = {
+	formula: string;
+	/** Missing until the server has rolled. */
+	total?: number;
+};
+
+export type MessageRoll = RollSummary & { terms?: RollTerm[] };
+
+const rollText = ({ formula, total }: RollSummary) =>
+	`🎲 ${formula}${total === undefined ? "" : ` = ${total}`}`;
+
 /** What stands for a message where only one line of it fits. */
 export function messagePreview(
 	body?: string,
 	attachments?: AttachmentSummary,
+	roll?: RollSummary,
 ): string {
-	return (
-		body?.slice(0, 200) || (attachments ? attachmentsText(attachments) : "")
-	);
+	const text = body?.slice(0, 200);
+	if (roll) return [rollText(roll), text].filter(Boolean).join(" · ");
+	return text || (attachments ? attachmentsText(attachments) : "");
 }
 
 type MessageBody = Pick<ChatMessage, "body" | "mentions">;
@@ -139,12 +160,14 @@ export const previewOf = (message: ChatMessage) =>
 	messagePreview(
 		plainBody(message),
 		summarizeAttachments(message.attachments),
+		message.roll,
 	);
 
 export type ChatLastMessage = {
 	senderId: string;
 	body: string;
 	attachments?: AttachmentSummary;
+	roll?: RollSummary;
 };
 
 export const ChatRole = {
@@ -167,6 +190,7 @@ export type ReplySnippet = {
 	senderId: string;
 	contentPreview?: string;
 	attachments?: AttachmentSummary;
+	roll?: RollSummary;
 	deleted?: boolean;
 };
 
@@ -189,6 +213,8 @@ export type ChatMessage = {
 	body: string;
 	replyTo?: ReplySnippet;
 	attachments?: MessageAttachment[];
+	/** Makes the message a dice roll with the body as its caption. */
+	roll?: MessageRoll;
 	/** Those mentioned in the body whose names are known. */
 	mentions?: { id: string; username: string }[];
 	createdAt: string;

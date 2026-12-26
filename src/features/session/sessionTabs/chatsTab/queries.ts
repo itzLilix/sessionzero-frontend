@@ -262,6 +262,27 @@ export function useMessage(chatId: string, id?: string) {
 	return result?.data;
 }
 
+export type NewMessage = {
+	body: string;
+	replyTo?: ReplySnippet;
+	attachments?: MessageAttachment[];
+	/** Makes the message a dice roll. */
+	formula?: string;
+	clientNonce: string;
+};
+
+/** The copy shown until the message is saved. */
+export const optimisticMessage = (
+	{ formula, ...message }: NewMessage,
+	senderId = "",
+): ChatMessage => ({
+	...message,
+	id: optimisticId(message.clientNonce),
+	senderId,
+	roll: formula ? { formula } : undefined,
+	createdAt: new Date().toISOString(),
+});
+
 export function useSendMessageRest(chatID: string) {
 	const queryClient = useQueryClient();
 	const { user } = useAuth();
@@ -271,33 +292,26 @@ export function useSendMessageRest(chatID: string) {
 			body,
 			replyTo,
 			attachments,
+			formula,
 			clientNonce,
-		}: {
-			body: string;
-			replyTo?: ReplySnippet;
-			attachments?: MessageAttachment[];
-			clientNonce: string;
-		}) =>
+		}: NewMessage) =>
 			sendMessage(chatID, {
 				body,
 				replyToId: replyTo?.messageId,
 				attachmentIds: attachments?.map((a) => a.id),
+				formula,
 				clientNonce,
 			}),
 
-		onMutate: async ({ body, replyTo, attachments, clientNonce }) => {
+		onMutate: async (message) => {
 			await queryClient.cancelQueries({
 				queryKey: MessagesKey.chat(chatID),
 			});
-			upsertMessage(queryClient, chatID, {
-				id: optimisticId(clientNonce),
-				senderId: user?.id ?? "",
-				body,
-				replyTo,
-				attachments,
-				createdAt: new Date().toISOString(),
-				clientNonce,
-			});
+			upsertMessage(
+				queryClient,
+				chatID,
+				optimisticMessage(message, user?.id),
+			);
 		},
 
 		// Kept, since it may have been saved with only the response lost;

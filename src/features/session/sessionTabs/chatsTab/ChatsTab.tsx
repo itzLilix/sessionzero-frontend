@@ -11,6 +11,7 @@ import {
 	type Ref,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import clsx from "clsx";
 import AddButton from "../../../../components/ui/AddButton";
 import AvatarImage from "../../../../components/ui/AvatarImage";
@@ -27,7 +28,6 @@ import {
 	summarizeAttachments,
 	type ChatSummary,
 	type ChatMessage,
-	type MessageAttachment,
 	type ReplySnippet,
 	type ChatPermissions,
 	type PinnedMessage,
@@ -41,6 +41,7 @@ import {
 	usePermissionsQuery,
 	usePinnedMessagesQuery,
 	useResolveMessages,
+	type NewMessage,
 } from "./queries";
 import useAuth from "../../../auth/useAuth";
 import { useComposerSend } from "./socket";
@@ -56,6 +57,8 @@ import {
 	type MentionOption,
 } from "./mentions";
 import MessageText from "./MessageText";
+import RollCard from "./RollCard";
+import RollPanel from "./RollPanel";
 import { useFileDrop } from "./useFileDrop";
 import { useUploads } from "./uploads";
 import CloseButton from "../../../../components/ui/CloseButton";
@@ -279,7 +282,7 @@ function ChatPreview({ chat }: { chat: ChatSummary }) {
 					{sender}:{" "}
 				</span>
 			)}
-			{messagePreview(last.body, last.attachments)}
+			{messagePreview(last.body, last.attachments, last.roll)}
 		</p>
 	);
 }
@@ -446,6 +449,7 @@ function Conversation({ chat }: { chat: ChatSummary }) {
 			senderId: message.senderId,
 			contentPreview: plainBody(message).slice(0, 200),
 			attachments: summarizeAttachments(message.attachments),
+			roll: message.roll,
 		});
 	};
 
@@ -593,9 +597,11 @@ function MessageRow({
 	const pending = !!message.pending;
 
 	const canReply = permissions?.canSendMessages ?? true;
-	const canEdit = isOwn;
+	const canEdit = isOwn && !message.roll;
 	const canPin = permissions?.canPinMessages ?? false;
-	const canDelete = isOwn || (permissions?.canDeleteMessages ?? false);
+	// One's own roll could be deleted for its result.
+	const canDelete =
+		(isOwn && !message.roll) || (permissions?.canDeleteMessages ?? false);
 
 	// Draws attention to a mention once it comes into sight, each time the chat
 	// is opened.
@@ -681,6 +687,9 @@ function MessageRow({
 					deleted={!!message.replyTo?.deleted}
 				/>
 				{message.body && <MessageText message={message} />}
+				{message.roll && (
+					<RollCard roll={message.roll} failed={failed} />
+				)}
 				<MessageAttachments
 					chatId={chatId}
 					attachments={message.attachments}
@@ -731,6 +740,7 @@ function ReplyPreview({
 					: messagePreview(
 							replyTo.contentPreview,
 							replyTo.attachments,
+							replyTo.roll,
 						)}
 			</span>
 		</button>
@@ -885,7 +895,7 @@ function ComposerButton({
 	label,
 	onClick,
 	className,
-	disabled,
+	...props
 }: ComposerButtonProps) {
 	return (
 		<button
@@ -895,9 +905,9 @@ function ComposerButton({
 				className,
 			)}
 			aria-label={label}
-			disabled={disabled}
 			onClick={onClick}
 			title={label}
+			{...props}
 		>
 			<Icon name={icon} />
 		</button>
@@ -923,11 +933,7 @@ function Composer({
 }: {
 	ref?: Ref<ComposerHandle>;
 	chatId: string;
-	send: (
-		body: string,
-		replyTo?: ReplySnippet,
-		attachments?: MessageAttachment[],
-	) => void;
+	send: (message: Omit<NewMessage, "clientNonce">) => void;
 	editMessage: (messageId: string, body: string) => void;
 	permissions?: ChatPermissions;
 	isDirect: boolean;
@@ -937,6 +943,7 @@ function Composer({
 	onCancelEdit: () => void;
 	onSent?: () => void;
 }) {
+	const { t } = useTranslation("dice");
 	const [text, setText] = useState("");
 	const { users, currentUserId } = useChatData();
 
@@ -1052,7 +1059,18 @@ function Composer({
 			onCancelEdit();
 			return;
 		}
-		send(trimmed, replyTarget, files.take());
+		send({ body: trimmed, replyTo: replyTarget, attachments: files.take() });
+		setText("");
+		onSent?.();
+	};
+
+	const [isRollOpen, setIsRollOpen] = useState(false);
+	const [formula, setFormula] = useState("");
+	const rollPanelId = useId();
+
+	/** Files picked meanwhile stay for the next message. */
+	const handleRoll = (formula: string) => {
+		send({ body: text.trim(), replyTo: replyTarget, formula });
 		setText("");
 		onSent?.();
 	};
@@ -1068,7 +1086,20 @@ function Composer({
 	}
 
 	return (
-		<div className="flex flex-col">
+		<div className="relative flex flex-col">
+			{isRollOpen && (
+				<RollPanel
+					id={rollPanelId}
+					formula={formula}
+					hidden={isEditing}
+					onChange={setFormula}
+					onRoll={handleRoll}
+					onClose={() => {
+						setIsRollOpen(false);
+						inputRef.current?.focus();
+					}}
+				/>
+			)}
 			{editTarget ? (
 				<div className="flex items-center gap-2 px-3 py-2 mb-1 ml-4 mr-2 rounded-md border border-(--border) bg-(--bg-elevated) relative before:absolute before:inset-y-0 before:-left-2 before:w-1 before:bg-(--accent) before:rounded-lg">
 					<Icon
@@ -1100,6 +1131,7 @@ function Composer({
 								{messagePreview(
 									replyTarget.contentPreview,
 									replyTarget.attachments,
+									replyTarget.roll,
 								)}
 							</p>
 						</div>
@@ -1216,8 +1248,10 @@ function Composer({
 				{!isEditing && (
 					<ComposerButton
 						icon="casino"
-						label="Бросок кубика"
-						onClick={() => {}}
+						label={t("open")}
+						onClick={() => setIsRollOpen(!isRollOpen)}
+						aria-expanded={isRollOpen}
+						aria-controls={isRollOpen ? rollPanelId : undefined}
 					/>
 				)}
 				<ComposerButton
